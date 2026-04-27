@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "traffic-system"
+version = "0.1.0"
+description = "Observatoire institutionnel du trafic urbain pour Rabat"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "altair>=5.3",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "psycopg2-binary>=2.9",
+    "pydeck>=0.9",
+    "python-dotenv>=1.0",
+    "SQLAlchemy>=2.0",
+    "streamlit>=1.35",
+    "streamlit-autorefresh>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+traffic-bootstrap = "traffic_system.database.bootstrap:main"
+traffic-reset = "traffic_system.database.reset:main"
+traffic-simulate = "traffic_system.simulator.simulate:run"
+traffic-doctor = "traffic_system.tools.doctor:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["traffic_system*"]
