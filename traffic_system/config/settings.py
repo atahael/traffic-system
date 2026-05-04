@@ -22,8 +22,6 @@ class Settings:
 
     dashboard_refresh_ms: int = 3000
     live_window_minutes: int = 5
-    waze_api_host: str = "waze-api.p.rapidapi.com"
-    rapidapi_key: str | None = None
     log_level: str = "INFO"
 
 
@@ -111,7 +109,5 @@ def get_settings() -> Settings:
         live_window_minutes=_bounded_int(
             "LIVE_WINDOW_MINUTES", 5, min_value=1, max_value=1440
         ),
-        waze_api_host=_env_str("WAZE_API_HOST", "waze-api.p.rapidapi.com"),
-        rapidapi_key=os.getenv("RAPIDAPI_KEY") or None,
         log_level=_env_str("LOG_LEVEL", "INFO").upper(),
     )

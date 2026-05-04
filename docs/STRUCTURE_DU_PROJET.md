@@ -9,9 +9,8 @@ traffic_system/
   config/        configuration et variables d'environnement
   database/      PostgreSQL, schema SQLAlchemy, bootstrap, reset
   simulator/     corridors de Rabat et generation des evenements
-  processing/    calculs KPI, congestion, assistant de decision
-  integrations/  Waze / RapidAPI
-  dashboard/     interface Streamlit
+  processing/    calculs KPI, itinéraires, congestion, assistant de decision
+  dashboard/     interface Streamlit et service de chargement dashboard
   tools/         commandes de diagnostic
 docs/            documentation projet
 tests/           tests unitaires
@@ -20,7 +19,7 @@ tests/           tests unitaires
 Flux mental :
 
 ```text
-simulate.py -> traffic_events -> metrics.py -> advisor.py -> dashboard/app.py
+simulate.py -> traffic_events -> metrics.py -> dashboard/data.py -> dashboard/app.py
 ```
 
 ## 2. Racine du projet
@@ -49,7 +48,7 @@ Variables importantes : `DATABASE_URL`, `CITY`, `SIM_VEHICLE_COUNT`, `SIM_EVENTS
 | [database/schema.py](../traffic_system/database/schema.py) | Définit `traffic_events`, `traffic_vehicle_latest`, `traffic_minute_rollups` et leurs index. |
 | [database/ingestion.py](../traffic_system/database/ingestion.py) | Insertion haute performance en lots avec upsert des tables temps réel. |
 | [database/bootstrap.py](../traffic_system/database/bootstrap.py) | Crée table et index : `traffic-bootstrap`. |
-| [database/reset.py](../traffic_system/database/reset.py) | Vide seulement `traffic_events` : `traffic-reset --yes`. |
+| [database/reset.py](../traffic_system/database/reset.py) | Vide les tables temps réel : `traffic-reset --yes`. |
 
 `traffic_events` contient l'historique brut. `traffic_vehicle_latest` garde le dernier état de chaque véhicule pour la carte et les KPI live. `traffic_minute_rollups` garde les agrégats par minute pour les graphiques rapides.
 
@@ -67,6 +66,7 @@ Le scénario tient compte de la demande par corridor, des heures de pointe, de z
 | Fichier | Rôle |
 |---|---|
 | [processing/metrics.py](../traffic_system/processing/metrics.py) | Requêtes SQL et KPI : vitesse, volume, congestion, points récents. |
+| [processing/routes.py](../traffic_system/processing/routes.py) | Classe les itinéraires selon l'adéquation trajet + l'état live du trafic. |
 | [processing/advisor.py](../traffic_system/processing/advisor.py) | Priorise les corridors et répond aux questions trafic. |
 
 Indice de congestion :
@@ -79,7 +79,8 @@ IC = max(0, min(1, 1 - vitesse_moyenne / vitesse_libre))
 
 | Fichier | Rôle |
 |---|---|
-| [dashboard/app.py](../traffic_system/dashboard/app.py) | Application Streamlit complète : sidebar, KPI, cartes, graphiques, assistant, Waze. |
+| [dashboard/data.py](../traffic_system/dashboard/data.py) | Charge les jeux de données nécessaires au dashboard avec fallback historique. |
+| [dashboard/app.py](../traffic_system/dashboard/app.py) | Application Streamlit : sidebar, KPI, cartes, graphiques, assistant, Waze. |
 
 Lancement :
 
@@ -87,11 +88,10 @@ Lancement :
 streamlit run traffic_system/dashboard/app.py
 ```
 
-## 8. Intégrations et outils
+## 8. Outils
 
 | Fichier | Rôle |
 |---|---|
-| [integrations/waze.py](../traffic_system/integrations/waze.py) | Recherche de lieux Waze via RapidAPI, si `RAPIDAPI_KEY` est défini. |
 | [tools/doctor.py](../traffic_system/tools/doctor.py) | Diagnostic local : `traffic-doctor` ou `traffic-doctor --check-db`. |
 
 ## 9. Ordre conseillé pour lire le code
@@ -102,4 +102,5 @@ streamlit run traffic_system/dashboard/app.py
 4. `simulate.py` pour comprendre la génération.
 5. `metrics.py` pour comprendre les KPI.
 6. `advisor.py` pour comprendre la décision.
-7. `app.py` pour comprendre l'affichage.
+7. `dashboard/data.py` pour comprendre le chargement du dashboard.
+8. `dashboard/app.py` pour comprendre l'affichage.

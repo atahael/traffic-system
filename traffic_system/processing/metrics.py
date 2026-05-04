@@ -295,21 +295,28 @@ def fetch_latest_event_timestamp(
     *,
     city: str,
     corridor_id: str | None,
+    reference_time: datetime | None = None,
 ) -> datetime | None:
     where_corridor, corridor_params = _corridor_filter(corridor_id)
+    vehicle_time_filter = ""
+    rollup_time_filter = ""
     params = {"city": city, **corridor_params}
+    if reference_time is not None:
+        vehicle_time_filter = "AND timestamp <= :reference_time"
+        rollup_time_filter = "AND latest_timestamp <= :reference_time"
+        params["reference_time"] = reference_time
 
     q = text(
         f"""
         WITH latest_vehicle AS (
             SELECT MAX(timestamp) AS ts
             FROM traffic_vehicle_latest
-            WHERE city = :city {where_corridor}
+            WHERE city = :city {where_corridor} {vehicle_time_filter}
         ),
         latest_rollup AS (
             SELECT MAX(latest_timestamp) AS ts
             FROM traffic_minute_rollups
-            WHERE city = :city {where_corridor}
+            WHERE city = :city {where_corridor} {rollup_time_filter}
         )
         SELECT COALESCE(
           GREATEST(latest_vehicle.ts, latest_rollup.ts),

@@ -11,8 +11,7 @@ Le projet simule un flux de véhicules sur plusieurs corridors de Rabat, stocke 
 - Vitesse moyenne, flux observé, véhicules actifs et indice de congestion.
 - Priorisation automatique du corridor le plus sensible.
 - Assistant trafic local pour expliquer les KPI et recommander une décision.
-- Carte trafic Pydeck + carte Waze intégrée.
-- Recherche de lieux Waze optionnelle via RapidAPI.
+- Navigation Waze d'abord, puis affichage du flux correspondant sur la carte interne.
 
 ## Architecture
 
@@ -21,9 +20,8 @@ traffic_system/
   config/        variables d'environnement et paramètres
   database/      connexion SQLAlchemy, schéma, bootstrap, reset
   simulator/     corridors de Rabat et génération des événements
-  processing/    métriques, congestion, conseil opérationnel
-  integrations/  intégration Waze / RapidAPI
-  dashboard/     application Streamlit
+  processing/    métriques, congestion, itinéraires, conseil opérationnel
+  dashboard/     chargement des vues et application Streamlit
   tools/         commandes de diagnostic
 docs/            guides d'installation, calculs, soutenance
 tests/           tests unitaires du coeur métier
@@ -32,7 +30,7 @@ tests/           tests unitaires du coeur métier
 Chaîne de données :
 
 ```text
-simulateur -> PostgreSQL traffic_events -> processing/metrics.py -> dashboard/app.py
+simulateur -> PostgreSQL traffic_events -> processing/metrics.py -> dashboard/data.py -> dashboard/app.py
 ```
 
 ## Installation rapide
@@ -100,8 +98,6 @@ traffic-reset --yes
 | `SIM_TICK_MS` | `100` | Intervalle de génération en lots |
 | `DASH_REFRESH_MS` | `3000` | Rafraîchissement dashboard |
 | `LIVE_WINDOW_MINUTES` | `5` | Fenêtre des KPI live |
-| `RAPIDAPI_KEY` | vide | Active la recherche Waze |
-| `WAZE_API_HOST` | `waze-api.p.rapidapi.com` | Hôte RapidAPI Waze |
 
 ## Documentation
 

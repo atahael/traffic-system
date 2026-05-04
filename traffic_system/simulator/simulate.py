@@ -333,16 +333,16 @@ def _log_startup(settings, corridors: list[Corridor]) -> None:
     )
 
 
-def _flush_batch(engine, table, batch: list[dict]) -> int:
+def _flush_batch(engine, batch: list[dict]) -> int:
     return flush_traffic_batch(engine, batch)
 
 
-def _flush_with_retry(engine, table, batch: list[dict]) -> int:
+def _flush_with_retry(engine, batch: list[dict]) -> int:
     if not batch:
         return 0
     for attempt in range(1, _MAX_FLUSH_RETRIES + 1):
         try:
-            return _flush_batch(engine, table, batch)
+            return _flush_batch(engine, batch)
         except Exception:
             if attempt >= _MAX_FLUSH_RETRIES:
                 raise
@@ -357,13 +357,12 @@ def _flush_with_retry(engine, table, batch: list[dict]) -> int:
     return 0
 
 
-def _prepare_database(engine):
+def _prepare_database(engine) -> None:
     meta = metadata()
-    table = traffic_events_table(meta)
+    traffic_events_table(meta)
     traffic_vehicle_latest_table(meta)
     traffic_minute_rollups_table(meta)
     meta.create_all(engine)
-    return table
 
 
 def _safe_database_url(database_url: str) -> str:
@@ -476,10 +475,9 @@ def run() -> None:
     _log_startup(settings, corridors)
 
     engine = None
-    table = None
     try:
         engine = get_engine(settings.database_url)
-        table = _prepare_database(engine)
+        _prepare_database(engine)
         LOGGER.info("PostgreSQL connection ready")
 
         while True:
@@ -509,17 +507,18 @@ def run() -> None:
                 )
                 batch.append(event)
                 if len(batch) >= batch_size:
-                    events_inserted += _flush_with_retry(engine, table, batch)
+                    events_inserted += _flush_with_retry(engine, batch)
                     batches_inserted += 1
                 if len(batch) > max_backlog:
                     LOGGER.warning("Backlog exceeded safety limit; forcing flush size=%s", len(batch))
-                    events_inserted += _flush_with_retry(engine, table, batch)
+                    events_inserted += _flush_with_retry(engine, batch)
                     batches_inserted += 1
 
             if batch:
-                events_inserted += _flush_with_retry(engine, table, batch)
-                batches_inserted += 1
-                batches_inserted += 1
+                flushed = _flush_with_retry(engine, batch)
+                if flushed:
+                    events_inserted += flushed
+                    batches_inserted += 1
 
             if now_monotonic - last_status_at >= status_interval_seconds:
                 _log_status(
@@ -544,8 +543,8 @@ def run() -> None:
         LOGGER.info("Shutdown requested; flushing remaining events")
         try:
             remaining = (
-                _flush_with_retry(engine, table, batch)
-                if engine is not None and table is not None
+                _flush_with_retry(engine, batch)
+                if engine is not None
                 else 0
             )
             events_inserted += remaining
