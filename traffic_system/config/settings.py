@@ -13,14 +13,16 @@ class Settings:
     city: str = "Rabat"
 
     simulator_vehicle_count: int = 10_000
-    simulator_events_per_second: float = 10_000.0
+    simulator_initial_vehicles: int = 2
+    simulator_vehicle_growth_per_second: float = 3.0
+    simulator_events_per_second: float = 30.0
     simulator_batch_size: int = 2_000
     simulator_random_seed: int = 2026
     simulator_timezone: str = "Africa/Casablanca"
     simulator_tick_ms: int = 100
     simulator_ramp_seconds: int = 0
 
-    dashboard_refresh_ms: int = 3000
+    dashboard_refresh_ms: int = 1000
     live_window_minutes: int = 5
     log_level: str = "INFO"
 
@@ -89,10 +91,19 @@ def get_settings() -> Settings:
         database_url=database_url,
         city=city,
         simulator_vehicle_count=_bounded_int(
-            "SIM_VEHICLE_COUNT", 10_000, min_value=1, max_value=1_000_000
+            "SIM_VEHICLE_COUNT", 10_000, min_value=1, max_value=2_147_483_647
+        ),
+        simulator_initial_vehicles=_bounded_int(
+            "SIM_INITIAL_VEHICLES", 2, min_value=1, max_value=1_000_000
+        ),
+        simulator_vehicle_growth_per_second=_bounded_float(
+            "SIM_VEHICLE_GROWTH_PER_SECOND",
+            3.0,
+            min_value=0.0,
+            max_value=10_000.0,
         ),
         simulator_events_per_second=_bounded_float(
-            "SIM_EVENTS_PER_SECOND", 10_000.0, min_value=0.1, max_value=100_000.0
+            "SIM_EVENTS_PER_SECOND", 30.0, min_value=0.1, max_value=100_000.0
         ),
         simulator_batch_size=_bounded_int(
             "SIM_BATCH_SIZE", 2_000, min_value=1, max_value=50_000
@@ -104,7 +115,7 @@ def get_settings() -> Settings:
             "SIM_RAMP_SECONDS", 0, min_value=0, max_value=600
         ),
         dashboard_refresh_ms=_bounded_int(
-            "DASH_REFRESH_MS", 3000, min_value=500, max_value=60000
+            "DASH_REFRESH_MS", 1000, min_value=500, max_value=60000
         ),
         live_window_minutes=_bounded_int(
             "LIVE_WINDOW_MINUTES", 5, min_value=1, max_value=1440

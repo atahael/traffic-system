@@ -69,15 +69,22 @@ def fetch_live_metrics(
     reference_time: datetime | None = None,
 ) -> LiveMetrics:
     window_minutes = _positive_int(window_minutes)
-    window_start = _reference_time(reference_time) - timedelta(minutes=window_minutes)
+    reference = _reference_time(reference_time)
+    window_start = reference - timedelta(minutes=window_minutes)
     rollup_start = _minute_floor(window_start)
     where_corridor, corridor_params = _corridor_filter(corridor_id)
+    vehicle_reference_filter = ""
+    rollup_reference_filter = ""
     params = {
         "city": city,
         "window_start": window_start,
         "rollup_start": rollup_start,
         **corridor_params,
     }
+    if reference_time is not None:
+        vehicle_reference_filter = "AND timestamp <= :reference_time"
+        rollup_reference_filter = "AND latest_timestamp <= :reference_time"
+        params["reference_time"] = reference
 
     q = text(
         f"""
@@ -88,17 +95,25 @@ def fetch_live_metrics(
             FROM traffic_vehicle_latest
             WHERE city = :city
               AND timestamp >= :window_start
+              {vehicle_reference_filter}
               {where_corridor}
         ),
         event_stats AS (
-            SELECT COALESCE(SUM(event_count), 0) AS event_count
+            SELECT
+                COALESCE(SUM(event_count), 0) AS event_count,
+                CASE
+                    WHEN COALESCE(SUM(event_count), 0) > 0
+                    THEN SUM(speed_sum) / SUM(event_count)
+                    ELSE NULL
+                END AS avg_speed_kmh
             FROM traffic_minute_rollups
             WHERE city = :city
               AND minute >= :rollup_start
+              {rollup_reference_filter}
               {where_corridor}
         )
         SELECT
-            vehicle_stats.avg_speed_kmh,
+            COALESCE(event_stats.avg_speed_kmh, vehicle_stats.avg_speed_kmh) AS avg_speed_kmh,
             vehicle_stats.active_vehicles,
             event_stats.event_count
         FROM vehicle_stats CROSS JOIN event_stats
@@ -134,11 +149,14 @@ def fetch_minute_rollup(
     reference_time: datetime | None = None,
 ) -> pd.DataFrame:
     since_minutes = _positive_int(since_minutes)
-    window_start = _minute_floor(
-        _reference_time(reference_time) - timedelta(minutes=since_minutes)
-    )
+    reference = _reference_time(reference_time)
+    window_start = _minute_floor(reference - timedelta(minutes=since_minutes))
     where_corridor, corridor_params = _corridor_filter(corridor_id)
     params = {"city": city, "window_start": window_start, **corridor_params}
+    reference_filter = ""
+    if reference_time is not None:
+        reference_filter = "AND latest_timestamp <= :reference_time"
+        params["reference_time"] = reference
 
     q = text(
         f"""
@@ -153,6 +171,7 @@ def fetch_minute_rollup(
         FROM traffic_minute_rollups
         WHERE city = :city
           AND minute >= :window_start
+          {reference_filter}
           {where_corridor}
         GROUP BY minute
         ORDER BY minute ASC
@@ -188,14 +207,19 @@ def fetch_recent_points(
     reference_time: datetime | None = None,
 ) -> pd.DataFrame:
     minutes = _positive_int(minutes)
-    window_start = _reference_time(reference_time) - timedelta(minutes=minutes)
+    reference = _reference_time(reference_time)
+    window_start = reference - timedelta(minutes=minutes)
     where_corridor, corridor_params = _corridor_filter(corridor_id)
+    reference_filter = ""
     params = {
         "city": city,
         "window_start": window_start,
         "limit": max(1, int(limit)),
         **corridor_params,
     }
+    if reference_time is not None:
+        reference_filter = "AND timestamp <= :reference_time"
+        params["reference_time"] = reference
 
     q = text(
         f"""
@@ -203,6 +227,7 @@ def fetch_recent_points(
         FROM traffic_vehicle_latest
         WHERE city = :city
           AND timestamp >= :window_start
+          {reference_filter}
           {where_corridor}
         ORDER BY timestamp DESC
         LIMIT :limit
@@ -226,11 +251,23 @@ def fetch_corridor_summary(
     reference_time: datetime | None = None,
 ) -> pd.DataFrame:
     window_minutes = _positive_int(window_minutes)
-    window_start = _reference_time(reference_time) - timedelta(minutes=window_minutes)
+    reference = _reference_time(reference_time)
+    window_start = reference - timedelta(minutes=window_minutes)
     rollup_start = _minute_floor(window_start)
+    vehicle_reference_filter = ""
+    rollup_reference_filter = ""
+    params = {
+        "city": city,
+        "window_start": window_start,
+        "rollup_start": rollup_start,
+    }
+    if reference_time is not None:
+        vehicle_reference_filter = "AND timestamp <= :reference_time"
+        rollup_reference_filter = "AND latest_timestamp <= :reference_time"
+        params["reference_time"] = reference
 
     q = text(
-        """
+        f"""
         WITH vehicle_stats AS (
             SELECT
                 corridor_id,
@@ -240,21 +277,27 @@ def fetch_corridor_summary(
             FROM traffic_vehicle_latest
             WHERE city = :city
               AND timestamp >= :window_start
+              {vehicle_reference_filter}
             GROUP BY corridor_id
         ),
         event_stats AS (
             SELECT
                 corridor_id,
                 SUM(event_count) AS event_count,
+                CASE
+                    WHEN SUM(event_count) > 0 THEN SUM(speed_sum) / SUM(event_count)
+                    ELSE NULL
+                END AS avg_speed_kmh,
                 MAX(latest_timestamp) AS latest_timestamp
             FROM traffic_minute_rollups
             WHERE city = :city
               AND minute >= :rollup_start
+              {rollup_reference_filter}
             GROUP BY corridor_id
         )
         SELECT
             COALESCE(vehicle_stats.corridor_id, event_stats.corridor_id) AS corridor_id,
-            COALESCE(vehicle_stats.avg_speed_kmh, 0) AS avg_speed_kmh,
+            COALESCE(event_stats.avg_speed_kmh, vehicle_stats.avg_speed_kmh, 0) AS avg_speed_kmh,
             COALESCE(vehicle_stats.active_vehicles, 0) AS active_vehicles,
             COALESCE(event_stats.event_count, 0) AS event_count,
             COALESCE(
@@ -269,15 +312,7 @@ def fetch_corridor_summary(
     )
 
     with engine.begin() as conn:
-        df = pd.read_sql(
-            q,
-            conn,
-            params={
-                "city": city,
-                "window_start": window_start,
-                "rollup_start": rollup_start,
-            },
-        )
+        df = pd.read_sql(q, conn, params=params)
 
     if df.empty:
         return df
@@ -286,6 +321,12 @@ def fetch_corridor_summary(
     df["active_vehicles"] = df["active_vehicles"].astype(int)
     df["event_count"] = df["event_count"].astype(int)
     df["events_per_min"] = df["event_count"].astype(float) / max(1, window_minutes)
+    missing_rollup = (df["events_per_min"] <= 0) & (df["active_vehicles"] > 0)
+    if missing_rollup.any():
+        df.loc[missing_rollup, "events_per_min"] = (
+            df.loc[missing_rollup, "active_vehicles"].astype(float)
+            / max(1, min(window_minutes, 5))
+        )
     df["latest_timestamp"] = pd.to_datetime(df["latest_timestamp"], utc=True)
     return df
 

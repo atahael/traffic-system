@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 import time
 import logging
@@ -220,18 +221,21 @@ def _build_vehicles(
     rng: random.Random,
     geometries: list[CorridorGeometry],
     vehicle_count: int,
+    start_index: int = 0,
+    vehicle_prefix: str = "RABAT",
 ) -> list[Vehicle]:
     now = time.monotonic()
     vehicles: list[Vehicle] = []
 
-    for i in range(vehicle_count):
+    for offset in range(vehicle_count):
+        vehicle_number = start_index + offset
         geometry = _choose_geometry(rng, geometries)
-        progress = (i / max(1, vehicle_count) + rng.uniform(-0.015, 0.015)) % 1.0
+        progress = rng.random()
         direction = 1 if rng.random() >= 0.5 else -1
         speed_factor = rng.uniform(0.92, 1.08)
         vehicles.append(
             Vehicle(
-                vehicle_id=f"RABAT-{i:05d}",
+                vehicle_id=f"{vehicle_prefix}-{vehicle_number:07d}",
                 geometry=geometry,
                 progress=progress,
                 direction=direction,
@@ -319,11 +323,14 @@ def _advance_vehicle(
 
 def _log_startup(settings, corridors: list[Corridor]) -> None:
     LOGGER.info(
-        "Traffic simulator starting city=%s corridors=%s vehicles=%s target_rate=%s/s "
-        "batch_size=%s tick_ms=%s seed=%s timezone=%s ramp_seconds=%s",
+        "Traffic simulator starting city=%s corridors=%s vehicle_limit=%s "
+        "initial_vehicles=%s growth=%s/s min_rate=%s/s batch_size=%s tick_ms=%s "
+        "seed=%s timezone=%s ramp_seconds=%s",
         settings.city,
         len(corridors),
-        settings.simulator_vehicle_count,
+        settings.simulator_vehicle_count or "unlimited",
+        settings.simulator_initial_vehicles,
+        settings.simulator_vehicle_growth_per_second,
         settings.simulator_events_per_second,
         settings.simulator_batch_size,
         settings.simulator_tick_ms,
@@ -358,6 +365,10 @@ def _flush_with_retry(engine, batch: list[dict]) -> int:
 
 
 def _prepare_database(engine) -> None:
+    # Allow disabling automatic DB schema creation to avoid unintended reinitialisation.
+    if os.getenv("DISABLE_DB_INIT", "").lower() in ("1", "true", "yes", "y"):
+        LOGGER.info("Database initialization skipped (DISABLE_DB_INIT set)")
+        return
     meta = metadata()
     traffic_events_table(meta)
     traffic_vehicle_latest_table(meta)
@@ -385,15 +396,17 @@ def _log_status(
     timestamp: datetime,
     events_inserted: int,
     batches_inserted: int,
+    vehicle_count: int,
     last_vehicle: Vehicle,
     last_speed_kmh: float,
 ) -> None:
     LOGGER.info(
-        "Simulation status ts=%s events=%s batches=%s vehicle=%s corridor=%s "
+        "Simulation status ts=%s events=%s batches=%s vehicles=%s vehicle=%s corridor=%s "
         "progress=%.2f speed_kmh=%.1f",
         timestamp.isoformat(timespec="seconds"),
         events_inserted,
         batches_inserted,
+        vehicle_count,
         last_vehicle.vehicle_id,
         last_vehicle.geometry.corridor.corridor_id,
         last_vehicle.progress,
@@ -412,6 +425,27 @@ def _build_event(
     local_hour: int,
 ) -> tuple[dict, Vehicle, float]:
     vehicle = vehicles[rng.randrange(len(vehicles))]
+    return _build_event_for_vehicle(
+        rng=rng,
+        vehicle=vehicle,
+        geometries=geometries,
+        city=city,
+        timestamp=timestamp,
+        now_monotonic=now_monotonic,
+        local_hour=local_hour,
+    )
+
+
+def _build_event_for_vehicle(
+    *,
+    rng: random.Random,
+    vehicle: Vehicle,
+    geometries: list[CorridorGeometry],
+    city: str,
+    timestamp: datetime,
+    now_monotonic: float,
+    local_hour: int,
+) -> tuple[dict, Vehicle, float]:
     lat, lon, speed = _advance_vehicle(
         rng=rng,
         vehicle=vehicle,
@@ -436,6 +470,42 @@ def _build_event(
     )
 
 
+def _target_vehicle_count(
+    *,
+    elapsed_seconds: float,
+    initial_count: int,
+    growth_per_second: float,
+    vehicle_limit: int,
+) -> int:
+    desired = initial_count + int(elapsed_seconds * max(0.0, growth_per_second))
+    if vehicle_limit > 0:
+        desired = min(vehicle_limit, desired)
+    return max(1, desired)
+
+
+def _spawn_missing_vehicles(
+    *,
+    rng: random.Random,
+    vehicles: list[Vehicle],
+    geometries: list[CorridorGeometry],
+    desired_count: int,
+    next_vehicle_index: int,
+    vehicle_prefix: str = "RABAT",
+) -> tuple[list[Vehicle], int]:
+    missing = max(0, desired_count - len(vehicles))
+    if missing <= 0:
+        return [], next_vehicle_index
+    new_vehicles = _build_vehicles(
+        rng=rng,
+        geometries=geometries,
+        vehicle_count=missing,
+        start_index=next_vehicle_index,
+        vehicle_prefix=vehicle_prefix,
+    )
+    vehicles.extend(new_vehicles)
+    return new_vehicles, next_vehicle_index + missing
+
+
 def run() -> None:
     settings = get_settings()
     setup_logging(settings.log_level)
@@ -446,12 +516,20 @@ def run() -> None:
     timezone_info = _resolve_timezone(settings.simulator_timezone)
     geometries = [_build_geometry(corridor) for corridor in corridors]
     rng = random.Random(settings.simulator_random_seed)
+    vehicle_limit = max(0, int(settings.simulator_vehicle_count))
+    initial_vehicle_count = max(1, int(settings.simulator_initial_vehicles))
+    if vehicle_limit > 0:
+        initial_vehicle_count = min(initial_vehicle_count, vehicle_limit)
+    session_id = os.environ.get("SIM_RUN_ID", "").strip()
+    vehicle_prefix = f"RABAT-{session_id}" if session_id else "RABAT"
 
     vehicles = _build_vehicles(
         rng=rng,
         geometries=geometries,
-        vehicle_count=settings.simulator_vehicle_count,
+        vehicle_count=initial_vehicle_count,
+        vehicle_prefix=vehicle_prefix,
     )
+    next_vehicle_index = len(vehicles)
 
     batch: list[dict] = []
     batch_size = max(1, settings.simulator_batch_size)
@@ -484,15 +562,41 @@ def run() -> None:
             ts = _now_utc()
             now_monotonic = time.monotonic()
             local_hour = _local_hour(ts, timezone_info)
+            elapsed_since_start = max(0.0, now_monotonic - start_monotonic)
+            desired_vehicle_count = _target_vehicle_count(
+                elapsed_seconds=elapsed_since_start,
+                initial_count=initial_vehicle_count,
+                growth_per_second=settings.simulator_vehicle_growth_per_second,
+                vehicle_limit=vehicle_limit,
+            )
+            new_vehicles, next_vehicle_index = _spawn_missing_vehicles(
+                rng=rng,
+                vehicles=vehicles,
+                geometries=geometries,
+                desired_count=desired_vehicle_count,
+                next_vehicle_index=next_vehicle_index,
+                vehicle_prefix=vehicle_prefix,
+            )
+
+            for vehicle in new_vehicles:
+                event, last_vehicle, last_speed = _build_event_for_vehicle(
+                    rng=rng,
+                    vehicle=vehicle,
+                    geometries=geometries,
+                    city=settings.city,
+                    timestamp=ts,
+                    now_monotonic=now_monotonic,
+                    local_hour=local_hour,
+                )
+                batch.append(event)
 
             # compute current target rate according to ramp
             if ramp_seconds > 0:
-                elapsed_since_start = max(0.0, time.monotonic() - start_monotonic)
                 ramp_factor = min(1.0, elapsed_since_start / float(ramp_seconds))
             else:
                 ramp_factor = 1.0
 
-            target_rate = final_target_rate * ramp_factor
+            target_rate = max(final_target_rate * ramp_factor, float(len(vehicles)))
             events_per_tick = max(1, int(target_rate * tick_seconds))
 
             for _ in range(events_per_tick):
@@ -525,6 +629,7 @@ def run() -> None:
                     timestamp=ts,
                     events_inserted=events_inserted,
                     batches_inserted=batches_inserted,
+                    vehicle_count=len(vehicles),
                     last_vehicle=last_vehicle,
                     last_speed_kmh=last_speed,
                 )

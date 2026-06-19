@@ -9,6 +9,7 @@ __pycache__/
 
 *.log
 *.err.log
+run-logs/
 .pytest_cache/
 pytest-cache-files-*/
 .mypy_cache/

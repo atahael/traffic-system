@@ -8,6 +8,8 @@ from sqlalchemy.engine import Engine
 
 from traffic_system.processing.metrics import (
     LiveMetrics,
+    congestion_index,
+    congestion_label,
     fetch_corridor_summary,
     fetch_latest_event_timestamp,
     fetch_live_metrics,
@@ -25,6 +27,50 @@ class DashboardData:
     recent: pd.DataFrame
     summary: pd.DataFrame
     historical_mode: bool
+
+
+def _rollup_from_points(points: pd.DataFrame, *, free_flow_speed_kmh: float) -> pd.DataFrame:
+    if points.empty or "timestamp" not in points.columns:
+        return pd.DataFrame()
+    df = points.copy()
+    df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
+    df = df.dropna(subset=["timestamp"])
+    if df.empty:
+        return pd.DataFrame()
+    df["minute"] = df["timestamp"].dt.floor("min")
+    grouped = (
+        df.groupby("minute", as_index=False)
+        .agg(
+            avg_speed_kmh=("speed_kmh", "mean"),
+            active_vehicles=("vehicle_id", "nunique"),
+            event_count=("vehicle_id", "count"),
+        )
+        .sort_values("minute")
+    )
+    grouped["events_per_min"] = grouped["event_count"].astype(float)
+    grouped["congestion_index"] = grouped["avg_speed_kmh"].map(
+        lambda speed: congestion_index(float(speed), float(free_flow_speed_kmh))
+    )
+    grouped["congestion_level"] = grouped["congestion_index"].map(congestion_label)
+    return grouped
+
+
+def _summary_from_points(points: pd.DataFrame) -> pd.DataFrame:
+    if points.empty or "corridor_id" not in points.columns:
+        return pd.DataFrame()
+    grouped = (
+        points.groupby("corridor_id", as_index=False)
+        .agg(
+            avg_speed_kmh=("speed_kmh", "mean"),
+            active_vehicles=("vehicle_id", "nunique"),
+            event_count=("vehicle_id", "count"),
+            latest_timestamp=("timestamp", "max"),
+        )
+        .sort_values("corridor_id")
+    )
+    grouped["events_per_min"] = grouped["event_count"].astype(float)
+    grouped["latest_timestamp"] = pd.to_datetime(grouped["latest_timestamp"], utc=True)
+    return grouped
 
 
 def load_dashboard_data(
@@ -130,6 +176,11 @@ def load_dashboard_data(
                 reference_time=latest_timestamp,
             )
             historical_mode = True
+
+    if rollup.empty and not points.empty:
+        rollup = _rollup_from_points(points, free_flow_speed_kmh=free_flow_speed_kmh)
+    if summary.empty and not points.empty:
+        summary = _summary_from_points(points)
 
     return DashboardData(
         latest_timestamp=latest_timestamp,

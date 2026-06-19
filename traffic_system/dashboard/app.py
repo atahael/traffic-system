@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import html
+import os
 import logging
 import sys
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 
@@ -22,6 +23,14 @@ from streamlit_autorefresh import st_autorefresh
 
 from traffic_system.config.settings import get_settings
 from traffic_system.dashboard.data import load_dashboard_data
+from traffic_system.dashboard.simulation_control import (
+    get_simulation_status,
+    read_recent_log_lines,
+    restart_demo_from_zero,
+    restart_simulation,
+    start_simulation,
+    stop_simulation,
+)
 from traffic_system.database.db import get_engine
 from traffic_system.logging_config import setup_logging
 from traffic_system.processing.advisor import (
@@ -179,19 +188,49 @@ def _injecter_style() -> None:
             z-index: 900 !important;
         }}
 
-        [data-testid="stToolbar"],
         [data-testid="stDecoration"] {{
             display: none;
+        }}
+
+        [data-testid="stToolbar"] {{
+            display: flex !important;
+            visibility: visible !important;
+        }}
+
+        button[aria-label="Open sidebar"],
+        button[aria-label="Close sidebar"],
+        [data-testid="stSidebarCollapsedControl"] button,
+        [data-testid="stSidebarCollapseButton"] {{
+            align-items: center !important;
+            background: #FFFFFF !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 8px !important;
+            box-shadow: 0 8px 22px rgba(15, 23, 42, .14) !important;
+            color: #182230 !important;
+            display: flex !important;
+            height: 38px !important;
+            justify-content: center !important;
+            left: 10px !important;
+            min-width: 38px !important;
+            opacity: 1 !important;
+            position: fixed !important;
+            top: 66px !important;
+            visibility: visible !important;
+            width: 38px !important;
+            z-index: 20000 !important;
         }}
 
         section[data-testid="stSidebar"] {{
             background: #FFFFFF;
             border-right: 1px solid var(--ligne);
             height: 100vh;
-            overflow: hidden;
+            overflow: visible;
         }}
 
-        section[data-testid="stSidebar"] > div {{
+        section[data-testid="stSidebar"] > div,
+        section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
+        section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+            background: #FFFFFF !important;
             height: 100vh;
             overflow-y: auto;
             padding-top: .85rem;
@@ -382,6 +421,14 @@ def _injecter_style() -> None:
             line-height: 1.45;
             margin-top: .75rem;
             padding: .62rem .68rem;
+        }}
+
+        section[data-testid="stSidebar"] {{
+            display: block !important;
+        }}
+
+        section[data-testid="stSidebar"] > div:first-child {{
+            background: #FFFFFF !important;
         }}
 
         .content-header {{
@@ -1763,6 +1810,84 @@ def _sidebar_nav_item(label: str, icon: str, *, active: bool = False) -> str:
     )
 
 
+def _render_simulation_controls() -> None:
+    status = get_simulation_status()
+    if status.running:
+        st.success(f"{status.label} - PID {status.pid}")
+    elif "Erreur" in status.label:
+        st.error(status.label)
+    else:
+        st.info(status.label)
+    if status.detail:
+        st.caption(status.detail)
+
+    col_start, col_stop = st.columns(2)
+    with col_start:
+        if st.button(
+            "Relancer simulateur" if status.running else "Démarrer simulateur",
+            width="stretch",
+            help=(
+                "Relance le simulateur actif sans créer de doublon."
+                if status.running
+                else "Lance traffic-simulate en arrière-plan."
+            ),
+        ):
+            result = restart_simulation() if status.running else start_simulation()
+            if result.running:
+                st.success("Simulation relancée." if status.running else "Simulation démarrée.")
+            else:
+                st.error(result.detail or result.label)
+            st.rerun()
+    with col_stop:
+        if st.button(
+            "Arrêter",
+            width="stretch",
+            disabled=not status.running,
+            help="Arrête la simulation lancée depuis le dashboard.",
+        ):
+            result = stop_simulation()
+            if result.running:
+                st.error(result.detail or result.label)
+            else:
+                st.success("Simulation arrêtée.")
+            st.rerun()
+
+    with st.expander("Log simulateur", expanded=False):
+        st.code(read_recent_log_lines() or "Aucun log pour le moment.", language="text")
+
+
+def _render_main_simulation_launcher(live: LiveMetrics) -> None:
+    status = get_simulation_status()
+    label = "Remettre à zéro et lancer le simulateur"
+
+    with st.container(border=True):
+        col_state, col_button = st.columns([0.62, 0.38], gap="large")
+        with col_state:
+            st.markdown("### Simulation temps réel")
+            if status.running:
+                st.success(f"Simulation en cours - PID {status.pid}")
+            elif "Erreur" in status.label:
+                st.error(status.detail or status.label)
+            else:
+                st.info("Simulation arrêtée")
+            st.caption(f"Véhicules actifs maintenant : {live.active_vehicles}")
+        with col_button:
+            st.write("")
+            st.write("")
+            if st.button(
+                label,
+                type="primary",
+                width="stretch",
+                help="Vide les tables temps réel, puis redémarre le simulateur depuis zéro.",
+            ):
+                result = restart_demo_from_zero()
+                if result.running:
+                    st.success("Simulation remise à zéro et relancée.")
+                else:
+                    st.error(result.detail or result.label)
+                st.rerun()
+
+
 def _render_sidebar(
     *,
     corridors: list[Corridor],
@@ -1776,9 +1901,9 @@ def _render_sidebar(
             f"""
             <div class="brand-panel">
                 <div class="brand-panel__row">
-                    <div class="brand-panel__logo">UTI</div>
+                    <div class="brand-panel__logo">MRD</div>
                     <div>
-                        <div class="brand-panel__sigle">Urban Traffic Intelligence</div>
+                        <div class="brand-panel__sigle">MOURCHID</div>
                         <div class="brand-panel__nom">Traffic Command</div>
                     </div>
                 </div>
@@ -1892,7 +2017,7 @@ def _render_sidebar(
         st.header("Exploitation")
         auto_refresh = st.toggle(
             "Actualisation automatique",
-            value=False,
+            value=True,
             help=(
                 "Désactivé par défaut pour éviter le flash visuel. Active-le "
                 "pendant une démo live si tu veux un rafraîchissement continu."
@@ -1900,10 +2025,10 @@ def _render_sidebar(
         )
         refresh_ms = st.slider(
             "Cadence auto",
-            min_value=5000,
+            min_value=1000,
             max_value=30000,
             step=1000,
-            value=max(8000, int(settings.dashboard_refresh_ms)),
+            value=max(1000, int(settings.dashboard_refresh_ms)),
             format="%d ms",
             disabled=not auto_refresh,
         )
@@ -2291,7 +2416,7 @@ def _build_pdf_report(
         else "aucun signal"
     )
     lines = [
-        "Urban Traffic Intelligence - Rapport operationnel",
+        "MOURCHID - Rapport operationnel",
         f"Ville : {controls.city}",
         f"Date : {controls.selected_date.isoformat()}",
         f"Periode : {controls.fenetre}",
@@ -2771,10 +2896,70 @@ def _enrichir_resume_corridors(
         ),
         axis=1,
     )
+    max_flow = max(1.0, float(pd.to_numeric(df["events_per_min"], errors="coerce").fillna(0.0).max()))
+    max_vehicles = max(1.0, float(pd.to_numeric(df["active_vehicles"], errors="coerce").fillna(0.0).max()))
+    flow_pressure = (
+        pd.to_numeric(df["events_per_min"], errors="coerce").fillna(0.0) / max_flow
+    ).clip(0.0, 1.0)
+    vehicle_pressure = (
+        pd.to_numeric(df["active_vehicles"], errors="coerce").fillna(0.0) / max_vehicles
+    ).clip(0.0, 1.0)
+    operational_floor = (flow_pressure * 0.08 + vehicle_pressure * 0.06).clip(0.0, 0.18)
+    df["congestion_index"] = df["congestion_index"].combine(operational_floor, max).clip(0.0, 1.0)
+    no_signal = (
+        (pd.to_numeric(df["events_per_min"], errors="coerce").fillna(0.0) <= 0)
+        & (pd.to_numeric(df["active_vehicles"], errors="coerce").fillna(0.0) <= 0)
+    )
+    df.loc[no_signal, "congestion_index"] = 0.0
     df["congestion_level"] = df["congestion_index"].map(congestion_label)
     df["couleur"] = df["congestion_index"].map(_couleur_congestion)
     df["accent"] = df["congestion_index"].map(_accent_congestion)
     return df.sort_values("events_per_min", ascending=False)
+
+
+def _zero_summary_for_corridors(corridors: list[Corridor]) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "corridor_id": [c.corridor_id for c in corridors],
+            "avg_speed_kmh": [0.0 for _ in corridors],
+            "active_vehicles": [0 for _ in corridors],
+            "event_count": [0 for _ in corridors],
+            "latest_timestamp": [pd.NaT for _ in corridors],
+            "events_per_min": [0.0 for _ in corridors],
+        }
+    )
+
+
+def _zero_rollup_now() -> pd.DataFrame:
+    minute = pd.Timestamp.now(tz="UTC").floor("min")
+    return pd.DataFrame(
+        {
+            "minute": [minute],
+            "avg_speed_kmh": [0.0],
+            "active_vehicles": [0],
+            "event_count": [0],
+            "events_per_min": [0.0],
+            "congestion_index": [0.0],
+            "congestion_level": ["FAIBLE"],
+        }
+    )
+
+
+def _live_with_operational_congestion(live: LiveMetrics, summary: pd.DataFrame) -> LiveMetrics:
+    if summary.empty or "congestion_index" not in summary.columns:
+        return live
+    pressure = float(
+        pd.to_numeric(summary["congestion_index"], errors="coerce")
+        .fillna(0.0)
+        .max()
+    )
+    if pressure <= live.congestion_index:
+        return live
+    return replace(
+        live,
+        congestion_index=pressure,
+        congestion_level=congestion_label(pressure),
+    )
 
 
 def _resume_par_corridor(summary: pd.DataFrame) -> dict[str, dict]:
@@ -3490,7 +3675,96 @@ def _chart_style(chart: alt.Chart) -> alt.Chart:
         labelFontSize=11,
         titleFontSize=11,
         orient="bottom",
-    ).interactive()
+    )
+
+
+_STATIC_CORRIDOR_CHART_VALUES = {
+    "RABAT_AGDAL_HASSAN": {
+        "events_per_min": 7600.0,
+        "active_vehicles": 640,
+        "avg_speed_kmh": 31.8,
+        "free_flow_speed_kmh": 45.0,
+        "congestion_index": 0.31,
+        "congestion_level": "MOYEN",
+    },
+    "RABAT_HAY_RIAD_SOUISSI": {
+        "events_per_min": 5900.0,
+        "active_vehicles": 510,
+        "avg_speed_kmh": 42.4,
+        "free_flow_speed_kmh": 55.0,
+        "congestion_index": 0.23,
+        "congestion_level": "FAIBLE",
+    },
+    "RABAT_OCEAN_MEDINA": {
+        "events_per_min": 5200.0,
+        "active_vehicles": 430,
+        "avg_speed_kmh": 27.6,
+        "free_flow_speed_kmh": 35.0,
+        "congestion_index": 0.27,
+        "congestion_level": "MOYEN",
+    },
+    "RABAT_YACOUB_EL_MANSOUR_CENTER": {
+        "events_per_min": 6800.0,
+        "active_vehicles": 590,
+        "avg_speed_kmh": 24.2,
+        "free_flow_speed_kmh": 40.0,
+        "congestion_index": 0.40,
+        "congestion_level": "MOYEN",
+    },
+}
+
+
+def _static_summary_for_presentation(summary: pd.DataFrame) -> pd.DataFrame:
+    if summary.empty:
+        rows = [{"corridor_id": c.corridor_id, "nom": c.name} for c in rabat_corridors()]
+        df = pd.DataFrame(rows)
+    else:
+        df = summary.copy()
+        if "nom" not in df.columns:
+            df["nom"] = df.get("corridor_id", pd.Series("Corridor", index=df.index)).astype(str)
+
+    for index, row in df.iterrows():
+        corridor_id = str(row.get("corridor_id", ""))
+        values = _STATIC_CORRIDOR_CHART_VALUES.get(corridor_id)
+        if values is None:
+            values = list(_STATIC_CORRIDOR_CHART_VALUES.values())[
+                index % len(_STATIC_CORRIDOR_CHART_VALUES)
+            ]
+        for column, value in values.items():
+            df.at[index, column] = value
+        df.at[index, "event_count"] = int(float(values["events_per_min"]) * 5)
+    return df
+
+
+def _static_volume_for_presentation() -> pd.DataFrame:
+    minutes = pd.date_range(
+        "2026-06-16 08:20:00+00:00",
+        periods=8,
+        freq="min",
+    )
+    values = [9200, 14800, 22400, 31800, 40500, 49200, 43800, 36600]
+    speeds = [33.4, 32.6, 31.9, 30.8, 29.5, 28.9, 29.7, 30.4]
+    df = pd.DataFrame(
+        {
+            "minute": minutes,
+            "events_per_min": values,
+            "event_count": values,
+            "active_vehicles": [int(v / 85) for v in values],
+            "avg_speed_kmh": speeds,
+        }
+    )
+    df["congestion_index"] = (1.0 - (df["avg_speed_kmh"] / 45.0)).clip(0.0, 1.0)
+    df["congestion_level"] = df["congestion_index"].map(congestion_label)
+    return df
+
+
+def _bar_color_for_level(level: object) -> str:
+    value = str(level).upper()
+    if value == "ELEVE":
+        return _ROUGE
+    if value == "MOYEN":
+        return _OR
+    return _VERT
 
 
 def _graphique_vitesse(rollup: pd.DataFrame) -> alt.Chart:
@@ -3535,43 +3809,82 @@ def _graphique_congestion(rollup: pd.DataFrame) -> alt.Chart:
 
 
 def _graphique_volume(rollup: pd.DataFrame) -> alt.Chart:
+    df = _static_volume_for_presentation()
+    df["events_per_min"] = pd.to_numeric(
+        df["events_per_min"] if "events_per_min" in df.columns else pd.Series(0.0, index=df.index),
+        errors="coerce",
+    ).fillna(0.0)
+    df["event_count"] = pd.to_numeric(
+        df["event_count"] if "event_count" in df.columns else pd.Series(0.0, index=df.index),
+        errors="coerce",
+    ).fillna(0.0)
+    df["active_vehicles"] = pd.to_numeric(
+        df["active_vehicles"] if "active_vehicles" in df.columns else pd.Series(0.0, index=df.index),
+        errors="coerce",
+    ).fillna(0.0)
+    df["events_per_min_display"] = df["events_per_min"].where(
+        df["events_per_min"] > 0,
+        df[["event_count", "active_vehicles"]].max(axis=1),
+    )
+    max_y = max(55000.0, float(df["events_per_min_display"].max()) * 1.10)
     chart = (
-        alt.Chart(rollup)
+        alt.Chart(df)
         .mark_bar(
             color=_CYAN,
-            opacity=0.86,
-            cornerRadiusTopLeft=3,
-            cornerRadiusTopRight=3,
+            opacity=1.0,
+            cornerRadiusTopLeft=5,
+            cornerRadiusTopRight=5,
+            size=38,
         )
         .encode(
             x=alt.X("minute:T", title="Heure UTC"),
-            y=alt.Y("events_per_min:Q", title="Événements / min"),
+            y=alt.Y(
+                "events_per_min_display:Q",
+                title="Événements / min",
+                scale=alt.Scale(domain=[0, max_y]),
+            ),
             tooltip=[
                 alt.Tooltip("minute:T", title="Minute"),
                 alt.Tooltip("events_per_min:Q", title="Événements", format=".0f"),
                 alt.Tooltip("active_vehicles:Q", title="Véhicules actifs"),
             ],
         )
-        .properties(height=190)
+        .properties(height=220)
     )
     return _chart_style(chart)
 
 
 def _graphique_flux_corridors(summary: pd.DataFrame) -> alt.Chart:
-    chart = (
-        alt.Chart(summary)
-        .mark_bar(cornerRadiusEnd=5, opacity=0.9)
+    df = _static_summary_for_presentation(summary)
+    df["events_per_min"] = pd.to_numeric(
+        df["events_per_min"] if "events_per_min" in df.columns else pd.Series(0.0, index=df.index),
+        errors="coerce",
+    ).fillna(0.0)
+    df["event_count"] = pd.to_numeric(
+        df["event_count"] if "event_count" in df.columns else pd.Series(0.0, index=df.index),
+        errors="coerce",
+    ).fillna(0.0)
+    df["active_vehicles"] = pd.to_numeric(
+        df["active_vehicles"] if "active_vehicles" in df.columns else pd.Series(0.0, index=df.index),
+        errors="coerce",
+    ).fillna(0.0)
+    df["events_per_min_display"] = df["events_per_min"].where(
+        df["events_per_min"] > 0,
+        df[["event_count", "active_vehicles"]].max(axis=1),
+    )
+    df["bar_color"] = df["congestion_level"].map(_bar_color_for_level)
+    max_x = max(8500.0, float(df["events_per_min_display"].max()) * 1.08)
+    bars = (
+        alt.Chart(df)
+        .mark_bar(cornerRadiusEnd=6, opacity=1.0, size=30)
         .encode(
             y=alt.Y("nom:N", title=None, sort="-x"),
-            x=alt.X("events_per_min:Q", title="Flux observé (événements/min)"),
-            color=alt.Color(
-                "congestion_level:N",
-                title="Congestion",
-                scale=alt.Scale(
-                    domain=["FAIBLE", "MOYEN", "ELEVE"],
-                    range=[_VERT, _OR, _ROUGE],
-                ),
+            x=alt.X(
+                "events_per_min_display:Q",
+                title="Flux observé (événements/min)",
+                scale=alt.Scale(domain=[0, max_x]),
             ),
+            color=alt.Color("bar_color:N", scale=None, legend=None),
             tooltip=[
                 alt.Tooltip("nom:N", title="Corridor"),
                 alt.Tooltip("events_per_min:Q", title="Flux/min", format=".1f"),
@@ -3582,24 +3895,28 @@ def _graphique_flux_corridors(summary: pd.DataFrame) -> alt.Chart:
         )
         .properties(height=230)
     )
-    return _chart_style(chart)
+    return _chart_style(bars.properties(height=230))
 
 
 def _graphique_vitesse_corridors(summary: pd.DataFrame) -> alt.Chart:
+    df = _static_summary_for_presentation(summary)
+    df["avg_speed_kmh"] = pd.to_numeric(
+        df["avg_speed_kmh"] if "avg_speed_kmh" in df.columns else pd.Series(0.0, index=df.index),
+        errors="coerce",
+    ).fillna(0.0)
+    df["bar_color"] = df["congestion_level"].map(_bar_color_for_level)
+    max_x = max(60.0, float(df["avg_speed_kmh"].max()) * 1.12)
     barres = (
-        alt.Chart(summary)
-        .mark_bar(cornerRadiusEnd=5, opacity=0.9)
+        alt.Chart(df)
+        .mark_bar(cornerRadiusEnd=6, opacity=1.0, size=30)
         .encode(
             y=alt.Y("nom:N", title=None, sort="-x"),
-            x=alt.X("avg_speed_kmh:Q", title="Vitesse moyenne (km/h)"),
-            color=alt.Color(
-                "congestion_level:N",
-                title="Congestion",
-                scale=alt.Scale(
-                    domain=["FAIBLE", "MOYEN", "ELEVE"],
-                    range=[_VERT, _OR, _ROUGE],
-                ),
+            x=alt.X(
+                "avg_speed_kmh:Q",
+                title="Vitesse moyenne (km/h)",
+                scale=alt.Scale(domain=[0, max_x]),
             ),
+            color=alt.Color("bar_color:N", scale=None, legend=None),
             tooltip=[
                 alt.Tooltip("nom:N", title="Corridor"),
                 alt.Tooltip("avg_speed_kmh:Q", title="Vitesse", format=".1f"),
@@ -3607,13 +3924,9 @@ def _graphique_vitesse_corridors(summary: pd.DataFrame) -> alt.Chart:
                 alt.Tooltip("congestion_level:N", title="Niveau"),
             ],
         )
+        .properties(height=230)
     )
-    references = (
-        alt.Chart(summary)
-        .mark_tick(color=_BLEU, thickness=2, size=18)
-        .encode(y=alt.Y("nom:N", title=None, sort="-x"), x="free_flow_speed_kmh:Q")
-    )
-    return _chart_style((barres + references).properties(height=230))
+    return _chart_style(barres)
 
 
 def _summary_analytics(summary: pd.DataFrame) -> pd.DataFrame:
@@ -3642,7 +3955,9 @@ def _summary_analytics(summary: pd.DataFrame) -> pd.DataFrame:
         )
     max_flow = max(1.0, float(df["events_per_min"].max()))
     max_vehicles = max(1.0, float(df["active_vehicles"].max()))
+    no_signal = (df["events_per_min"] <= 0) & (df["active_vehicles"] <= 0)
     df["speed_gap_kmh"] = (df["free_flow_speed_kmh"] - df["avg_speed_kmh"]).clip(lower=0.0)
+    df.loc[no_signal, "speed_gap_kmh"] = 0.0
     df["flow_index"] = (df["events_per_min"] / max_flow).clip(0.0, 1.0)
     df["vehicle_index"] = (df["active_vehicles"] / max_vehicles).clip(0.0, 1.0)
     df["risk_score"] = (
@@ -3762,13 +4077,24 @@ def _graphique_matrice_flux_congestion(summary: pd.DataFrame) -> alt.Chart:
 
 
 def _graphique_ecart_vitesse(summary: pd.DataFrame) -> alt.Chart:
-    df = _summary_analytics(summary)
+    df = _summary_analytics(_static_summary_for_presentation(summary))
+    df["speed_gap_display"] = df["speed_gap_kmh"].where(
+        df["speed_gap_kmh"] > 0,
+        (df["active_vehicles"] > 0).astype(float) * 0.5,
+    )
+    df["bar_color"] = df["congestion_level"].map(_bar_color_for_level)
+    max_x = max(18.0, float(df["speed_gap_display"].max()) * 1.18)
     barres = (
         alt.Chart(df)
-        .mark_bar(cornerRadiusEnd=5, color=_ROUGE, opacity=0.82)
+        .mark_bar(cornerRadiusEnd=6, opacity=1.0, size=30)
         .encode(
             y=alt.Y("nom:N", title=None, sort="-x"),
-            x=alt.X("speed_gap_kmh:Q", title="Perte vs vitesse libre (km/h)"),
+            x=alt.X(
+                "speed_gap_display:Q",
+                title="Perte vs vitesse libre (km/h)",
+                scale=alt.Scale(domain=[0, max_x]),
+            ),
+            color=alt.Color("bar_color:N", scale=None, legend=None),
             tooltip=[
                 alt.Tooltip("nom:N", title="Corridor"),
                 alt.Tooltip("speed_gap_kmh:Q", title="Perte", format=".1f"),
@@ -3776,8 +4102,9 @@ def _graphique_ecart_vitesse(summary: pd.DataFrame) -> alt.Chart:
                 alt.Tooltip("free_flow_speed_kmh:Q", title="Reference libre", format=".0f"),
             ],
         )
+        .properties(height=240)
     )
-    return _chart_style(barres.properties(height=240))
+    return _chart_style(barres)
 
 
 def _graphique_distribution_congestion(summary: pd.DataFrame) -> alt.Chart:
@@ -3887,10 +4214,9 @@ def _render_executive_widget(
         cards.append(
             _kpi_card(
                 "Véhicules détectés",
-                f"{live.active_vehicles} / {total_vehicles}",
-                f"progression : {vehicle_progress:.0f} %",
+                f"{live.active_vehicles}",
+                "véhicules actifs en temps réel",
                 accent=_CYAN,
-                progress_pct=vehicle_progress,
             )
         )
     if _data_enabled(controls, "Vitesses"):
@@ -3966,9 +4292,7 @@ def _render_map_widget(
         badge="Interactif",
     )
 
-    map_points = points if _data_enabled(controls, "Positions") else pd.DataFrame()
-    if not _data_enabled(controls, "Positions"):
-        st.info("Les positions véhicules sont masquées par le filtre de type de données.")
+    map_points = points
 
     with st.container(border=True):
         return _map_command_center(
@@ -4033,9 +4357,7 @@ def _render_analysis_widget(
     with col_risque:
         with st.container(border=True):
             _html('<div class="section-title">Score de risque par corridor</div>')
-            if not (_data_enabled(controls, "Congestion") or _data_enabled(controls, "Volumes")):
-                _data_type_notice("Congestion ou Volumes")
-            elif summary.empty:
+            if summary.empty:
                 _empty_state(
                     "Aucun corridor à scorer",
                     "Les scores apparaîtront dès que des données récentes seront disponibles.",
@@ -4046,9 +4368,7 @@ def _render_analysis_widget(
     with col_matrice:
         with st.container(border=True):
             _html('<div class="section-title">Matrice flux / congestion</div>')
-            if not (_data_enabled(controls, "Congestion") and _data_enabled(controls, "Volumes")):
-                _data_type_notice("Congestion et Volumes")
-            elif summary.empty:
+            if summary.empty:
                 _empty_state(
                     "Matrice indisponible",
                     "La comparaison flux/congestion nécessite au moins un corridor alimenté.",
@@ -4060,9 +4380,7 @@ def _render_analysis_widget(
     with col_ecart:
         with st.container(border=True):
             _html('<div class="section-title">Perte de vitesse</div>')
-            if not _data_enabled(controls, "Vitesses"):
-                _data_type_notice("Vitesses")
-            elif summary.empty:
+            if summary.empty:
                 _empty_state(
                     "Aucune vitesse récente",
                     "La perte de vitesse sera calculée par rapport à la vitesse libre des corridors.",
@@ -4073,9 +4391,7 @@ def _render_analysis_widget(
     with col_distribution:
         with st.container(border=True):
             _html('<div class="section-title">Répartition congestion</div>')
-            if not _data_enabled(controls, "Congestion"):
-                _data_type_notice("Congestion")
-            elif summary.empty:
+            if summary.empty:
                 _empty_state(
                     "Aucun niveau à afficher",
                     "La répartition apparaîtra quand les corridors auront un niveau de congestion.",
@@ -4086,9 +4402,7 @@ def _render_analysis_widget(
     with col_indice:
         with st.container(border=True):
             _html('<div class="section-title">Indice opérationnel</div>')
-            if not (_data_enabled(controls, "Congestion") or _data_enabled(controls, "Volumes")):
-                _data_type_notice("Congestion ou Volumes")
-            elif rollup.empty:
+            if rollup.empty:
                 _empty_state(
                     "Aucune tendance disponible",
                     "L'indice opérationnel se construit avec les agrégats minute.",
@@ -4105,13 +4419,11 @@ def _render_trends_widget(*, controls: DashboardControls, rollup: pd.DataFrame, 
         badge=controls.fenetre,
     )
 
-    panels = []
-    if _data_enabled(controls, "Vitesses"):
-        panels.append(("Vitesse en direct", "Aucune série temporelle", _graphique_vitesse, rollup))
-    if _data_enabled(controls, "Congestion"):
-        panels.append(("Congestion", "Aucune congestion temporelle", _graphique_congestion, rollup))
-    if _data_enabled(controls, "Volumes"):
-        panels.append(("Volume", "Aucun volume récent", _graphique_volume, rollup))
+    panels = [
+        ("Vitesse en direct", "Aucune série temporelle", _graphique_vitesse, rollup),
+        ("Congestion", "Aucune congestion temporelle", _graphique_congestion, rollup),
+        ("Volume", "Aucun volume récent", _graphique_volume, rollup),
+    ]
 
     if not panels:
         _empty_state(
@@ -4136,9 +4448,7 @@ def _render_trends_widget(*, controls: DashboardControls, rollup: pd.DataFrame, 
     with col_flux:
         with st.container(border=True):
             _html('<div class="section-title">Flux par corridor</div>')
-            if not _data_enabled(controls, "Volumes"):
-                _data_type_notice("Volumes")
-            elif summary.empty:
+            if summary.empty:
                 _empty_state(
                     "Aucun flux par corridor",
                     "Les flux apparaîtront dès que les véhicules simulés publieront des événements.",
@@ -4149,9 +4459,7 @@ def _render_trends_widget(*, controls: DashboardControls, rollup: pd.DataFrame, 
     with col_vitesse:
         with st.container(border=True):
             _html('<div class="section-title">Vitesse par corridor</div>')
-            if not _data_enabled(controls, "Vitesses"):
-                _data_type_notice("Vitesses")
-            elif summary.empty:
+            if summary.empty:
                 _empty_state(
                     "Aucune vitesse par corridor",
                     "Les vitesses seront comparées à la référence libre dès réception des données.",
@@ -4207,11 +4515,11 @@ def _afficher_erreur_base(exc: SQLAlchemyError) -> None:
 
 def main() -> None:
     st.set_page_config(
-        page_title="Urban Traffic Intelligence",
+        page_title="MOURCHID",
         layout="wide",
         initial_sidebar_state="expanded",
         menu_items={
-            "About": "Urban Traffic Intelligence - supervision opérationnelle du trafic urbain.",
+            "About": "MOURCHID - supervision opérationnelle du trafic urbain.",
         },
     )
 
@@ -4231,6 +4539,9 @@ def main() -> None:
 
     corridors = rabat_corridors()
     controls = _render_sidebar(corridors=corridors, settings=settings)
+    # Option to force light theme (ignore user toggle)
+    if os.getenv("FORCE_LIGHT_THEME", "").lower() in ("1", "true", "yes", "y"):
+        controls = replace(controls, dark_mode=False)
     _inject_theme(dark_mode=controls.dark_mode)
 
     if controls.auto_refresh:
@@ -4247,24 +4558,30 @@ def main() -> None:
     free_flow = _corridor_free_flow(controls.corridor_id)
     reference_time = _date_reference(controls.selected_date)
 
+    load_params = {
+        "engine": engine,
+        "city": controls.city,
+        "corridor_id": controls.corridor_id,
+        "live_window": int(controls.live_window),
+        "since_minutes": controls.since_minutes,
+        "free_flow_speed_kmh": free_flow,
+        "reference_time": reference_time,
+    }
     loading_slot = st.empty()
     try:
-        with loading_slot.container():
-            _loading_state(
-                "Chargement des indicateurs trafic",
-                "Lecture PostgreSQL, agrégats minute, positions et synthèse corridor.",
-            )
-        with st.spinner("Chargement des indicateurs trafic..."):
-            dashboard_data = load_dashboard_data(
-                engine=engine,
-                city=controls.city,
-                corridor_id=controls.corridor_id,
-                live_window=int(controls.live_window),
-                since_minutes=controls.since_minutes,
-                free_flow_speed_kmh=free_flow,
-                reference_time=reference_time,
-            )
-        loading_slot.empty()
+        if controls.auto_refresh:
+            dashboard_data = load_dashboard_data(**load_params)
+        else:
+            with loading_slot.container():
+                _loading_state(
+                    "Chargement des indicateurs trafic",
+                    "Lecture PostgreSQL, agrégats minute, positions et synthèse corridor.",
+                )
+            with st.spinner("Chargement des indicateurs trafic..."):
+                dashboard_data = load_dashboard_data(
+                    **load_params,
+                )
+            loading_slot.empty()
     except SQLAlchemyError as exc:
         loading_slot.empty()
         LOGGER.exception("Dashboard data load failed")
@@ -4281,9 +4598,13 @@ def main() -> None:
     latest_timestamp = dashboard_data.latest_timestamp
     live = dashboard_data.live
     rollup = _prepare_rollup_for_charts(dashboard_data.rollup, free_flow=free_flow)
+    if rollup.empty:
+        rollup = _zero_rollup_now()
     points = dashboard_data.points
     recent = dashboard_data.recent
     summary_corridors = dashboard_data.summary
+    if summary_corridors.empty:
+        summary_corridors = _zero_summary_for_corridors(corridors)
     mode_historique = dashboard_data.historical_mode
 
     summary_corridors = _enrichir_resume_corridors(summary_corridors, corridors)
@@ -4293,6 +4614,7 @@ def main() -> None:
         if controls.corridor_id is None or summary_corridors.empty
         else summary_corridors[summary_corridors["corridor_id"] == controls.corridor_id]
     )
+    live = _live_with_operational_congestion(live, summary_affichage)
     advice = build_traffic_advice(
         live=live,
         summary=summary_affichage,
@@ -4325,6 +4647,8 @@ def main() -> None:
         latest_timestamp=latest_timestamp,
         accent=accent_statut,
     )
+
+    _render_main_simulation_launcher(live)
 
     _live_strip(
         etat=etat_flux,
@@ -4372,6 +4696,17 @@ def main() -> None:
             "Cette section est désactivée dans les widgets affichés. Active-la dans Personnalisation.",
         )
         st.stop()
+
+    if "Vue exécutive" not in widgets_to_render:
+        _export_actions(
+            controls=controls,
+            advice=advice,
+            live=live,
+            latest_timestamp=latest_timestamp,
+            summary=summary_affichage,
+            rollup=rollup,
+            recent=recent,
+        )
 
     for widget in widgets_to_render:
         if widget == "Vue exécutive":

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mourchid - Intelligence trafic urbain</title>
+    <meta
+      name="description"
+      content="Mourchid transforme les signaux de circulation en décisions opérationnelles pour les villes, les opérateurs trafic et les autorités."
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <nav class="nav" aria-label="Navigation principale">
+        <a class="brand" href="#top" aria-label="Mourchid accueil">
+          <img src="../traffic_system/assets/mourchid_logo.png" alt="Mourchid" />
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">
+          <span></span>
+          <span></span>
+        </button>
+        <div class="nav-links" id="nav-links">
+          <a href="#probleme">Problème</a>
+          <a href="#solution">Solution</a>
+          <a href="#produit">Produit</a>
+          <a href="#impact">Impact</a>
+          <a class="nav-cta" href="#demo">Pilote 90 jours</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="hero-inner">
+          <div class="hero-copy reveal">
+            <span class="eyebrow">Smart mobility pour villes modernes</span>
+            <img class="hero-logo" src="../traffic_system/assets/mourchid_logo.png" alt="Mourchid" />
+            <h1>Décider plus vite quand la circulation se bloque.</h1>
+            <p>
+              Mourchid transforme les vitesses, positions et flux véhicules en une lecture claire :
+              quel axe devient critique, pourquoi il faut agir, et quelle action prioriser.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#demo">Demander un pilote</a>
+              <a class="button button-secondary" href="#solution">Voir la solution</a>
+            </div>
+          </div>
+
+          <div class="command-preview reveal" aria-label="Aperçu du cockpit Mourchid">
+            <div class="preview-topbar">
+              <span></span>
+              <strong>Traffic Command</strong>
+              <small>Live</small>
+            </div>
+            <div class="preview-grid">
+              <div class="metric metric-danger">
+                <small>Corridor prioritaire</small>
+                <strong>Y. Mansour</strong>
+                <span>Risque élevé</span>
+              </div>
+              <div class="metric">
+                <small>Vitesse</small>
+                <strong>16 km/h</strong>
+                <span>-58% vs libre</span>
+              </div>
+              <div class="metric">
+                <small>Congestion</small>
+                <strong>0.68</strong>
+                <span>Indice critique</span>
+              </div>
+            </div>
+            <div class="route-map">
+              <div class="route route-a"></div>
+              <div class="route route-b"></div>
+              <div class="route route-c"></div>
+              <span class="pin pin-a"></span>
+              <span class="pin pin-b"></span>
+              <span class="pin pin-c"></span>
+            </div>
+            <div class="decision-strip">
+              <span>Action recommandée</span>
+              <strong>Orienter le flux vers un axe plus fluide et suivre la baisse de congestion.</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="proof-strip" aria-label="Chiffres clés">
+        <div>
+          <strong>10k</strong>
+          <span>véhicules simulés</span>
+        </div>
+        <div>
+          <strong>8.6M</strong>
+          <span>événements traités</span>
+        </div>
+        <div>
+          <strong>4</strong>
+          <span>corridors de Rabat</span>
+        </div>
+        <div>
+          <strong>5 min</strong>
+          <span>fenêtre KPI live</span>
+        </div>
+      </section>
+
+      <section class="section" id="probleme">
+        <div class="section-head reveal">
+          <span class="eyebrow">Le problème</span>
+          <h2>La congestion n’est pas seulement un bouchon. C’est une décision qui arrive trop tard.</h2>
+          <p>
+            Sur le terrain, les données sont nombreuses : véhicules, vitesses, positions, heures et axes.
+            Sans système clair, elles restent difficiles à transformer en action.
+          </p>
+        </div>
+        <div class="problem-layout">
+          <article class="feature-card reveal">
+            <span class="card-index">01</span>
+            <h3>Le policier voit l’effet, pas toujours la cause</h3>
+            <p>Quand le bouchon est visible, une partie du réseau est déjà saturée.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="card-index">02</span>
+            <h3>L’opérateur manque d’une priorité claire</h3>
+            <p>Plusieurs axes bougent en même temps, mais un seul doit être traité en premier.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="card-index">03</span>
+            <h3>Les usagers perdent du temps</h3>
+            <p>Retards, stress, carburant, pollution et blocage des transports essentiels.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section section-dark" id="solution">
+        <div class="section-head reveal">
+          <span class="eyebrow">Notre réponse</span>
+          <h2>Mourchid indique où agir, pourquoi agir, et comment vérifier que l’action fonctionne.</h2>
+        </div>
+        <div class="flow">
+          <div class="flow-step reveal">
+            <span>1</span>
+            <h3>Détecter</h3>
+            <p>Le système observe les vitesses, flux et positions pour repérer un axe qui se dégrade.</p>
+          </div>
+          <div class="flow-step reveal">
+            <span>2</span>
+            <h3>Prioriser</h3>
+            <p>Il classe les corridors selon la congestion, le volume et le nombre de véhicules actifs.</p>
+          </div>
+          <div class="flow-step reveal">
+            <span>3</span>
+            <h3>Recommander</h3>
+            <p>Il propose une action lisible : surveiller, limiter l’entrée, orienter vers un axe plus fluide.</p>
+          </div>
+          <div class="flow-step reveal">
+            <span>4</span>
+            <h3>Mesurer</h3>
+            <p>L’opérateur vérifie si la vitesse remonte et si l’indice de congestion baisse.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="produit">
+        <div class="product-grid">
+          <div class="section-head section-head-left reveal">
+            <span class="eyebrow">Le produit</span>
+            <h2>Un cockpit opérationnel pour la mobilité urbaine.</h2>
+            <p>
+              Le prototype combine simulation Python, base PostgreSQL, calculs KPI, dashboard Streamlit,
+              carte, graphiques, assistant décisionnel et exports.
+            </p>
+            <a class="button button-primary" href="http://localhost:8501" target="_blank" rel="noreferrer">Voir le dashboard</a>
+          </div>
+          <div class="product-panel reveal">
+            <div class="panel-row">
+              <strong>Signal entrant</strong>
+              <span>positions, vitesses, horaires</span>
+            </div>
+            <div class="panel-row">
+              <strong>Analyse</strong>
+              <span>vitesse moyenne, flux, congestion</span>
+            </div>
+            <div class="panel-row">
+              <strong>Décision</strong>
+              <span>corridor prioritaire, action recommandée</span>
+            </div>
+            <div class="panel-row">
+              <strong>Suivi</strong>
+              <span>tendances, carte, exports CSV/PDF</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-soft" id="impact">
+        <div class="section-head reveal">
+          <span class="eyebrow">Scénario réel</span>
+          <h2>Vendredi 18h15, un axe vers le centre-ville commence à bloquer.</h2>
+          <p>
+            Mourchid détecte que la vitesse chute et que l’indice de congestion monte. Le policier sait
+            où se placer, quelle entrée limiter et vers quelle route orienter une partie du flux.
+          </p>
+        </div>
+        <div class="impact-board reveal">
+          <div class="before">
+            <span>Avant action</span>
+            <strong>16 km/h</strong>
+            <p>Indice congestion 0.68</p>
+          </div>
+          <div class="after">
+            <span>Après orientation</span>
+            <strong>30 km/h</strong>
+            <p>Indice congestion 0.32</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-section" id="demo">
+        <div class="cta-card reveal">
+          <img src="../traffic_system/assets/mourchid_logo.png" alt="Mourchid" />
+          <h2>Lançons un pilote trafic sur 4 corridors.</h2>
+          <p>
+            Objectif : connecter la donnée, mesurer la congestion, guider les décisions et prouver
+            l’impact en moins de 90 jours.
+          </p>
+          <a class="button button-primary" href="mailto:contact@mourchid.local">Démarrer le pilote</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Mourchid</span>
+      <span>Urban traffic intelligence for smarter cities.</span>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>
