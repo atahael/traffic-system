@@ -146,10 +146,12 @@ def _injecter_style() -> None:
         body,
         [data-testid="stAppViewContainer"],
         [data-testid="stApp"] {{
-            background: {_FOND} !important;
+            background: var(--fond) !important;
+            color: var(--texte);
         }}
 
         :root {{
+            color-scheme: light;
             --bleu: {_BLEU};
             --bleu-clair: {_BLEU_CLAIR};
             --rouge: {_ROUGE};
@@ -162,6 +164,16 @@ def _injecter_style() -> None:
             --fond: {_FOND};
             --surface: {_SURFACE};
             --surface-subtle: {_SURFACE_SUBTLE};
+            --control-border: #7588A2;
+            --control-hover: #EAF3FF;
+            --control-active: #DBEAFE;
+            --control-accent: #1D4ED8;
+            --control-accent-hover: #1E40AF;
+            --control-accent-active: #1E3A8A;
+            --control-accent-ink: #FFFFFF;
+            --control-disabled: #EEF2F7;
+            --control-disabled-ink: #58697E;
+            --control-focus: #2563EB;
             --shadow-sm: 0 1px 2px rgba(15, 23, 42, .05);
             --shadow-md: 0 16px 36px rgba(15, 23, 42, .08);
             --shadow-lg: 0 24px 70px rgba(15, 23, 42, .10);
@@ -179,8 +191,8 @@ def _injecter_style() -> None:
         }}
 
         header[data-testid="stHeader"] {{
-            background: rgba(245, 247, 250, .94);
-            border-bottom: 1px solid rgba(216, 224, 234, .78);
+            background: var(--fond);
+            border-bottom: 1px solid var(--ligne);
             backdrop-filter: blur(16px);
             height: 2.6rem !important;
             min-height: 2.6rem !important;
@@ -203,11 +215,11 @@ def _injecter_style() -> None:
         [data-testid="stSidebarCollapsedControl"] button,
         [data-testid="stSidebarCollapseButton"] {{
             align-items: center !important;
-            background: #FFFFFF !important;
-            border: 1px solid #CBD5E1 !important;
+            background: var(--surface) !important;
+            border: 1px solid var(--control-border) !important;
             border-radius: 8px !important;
             box-shadow: 0 8px 22px rgba(15, 23, 42, .14) !important;
-            color: #182230 !important;
+            color: var(--texte) !important;
             display: flex !important;
             height: 38px !important;
             justify-content: center !important;
@@ -222,7 +234,7 @@ def _injecter_style() -> None:
         }}
 
         section[data-testid="stSidebar"] {{
-            background: #FFFFFF;
+            background: var(--surface);
             border-right: 1px solid var(--ligne);
             height: 100vh;
             overflow: visible;
@@ -231,7 +243,7 @@ def _injecter_style() -> None:
         section[data-testid="stSidebar"] > div,
         section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
         section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
-            background: #FFFFFF !important;
+            background: var(--surface) !important;
             height: 100vh;
             overflow-y: auto;
             padding-top: .85rem;
@@ -240,6 +252,7 @@ def _injecter_style() -> None:
         section[data-testid="stSidebar"] [data-testid="stHeading"] h1,
         section[data-testid="stSidebar"] [data-testid="stHeading"] h2,
         section[data-testid="stSidebar"] [data-testid="stHeading"] h3 {{
+            color: var(--texte);
             font-size: .86rem;
             letter-spacing: .03em;
             text-transform: uppercase;
@@ -250,17 +263,68 @@ def _injecter_style() -> None:
             font-size: .88rem;
         }}
 
-        section[data-testid="stSidebar"] * {{
-            color: var(--texte);
-        }}
-
         section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {{
             color: var(--muted);
         }}
 
-        section[data-testid="stSidebar"] .stButton button {{
+        [data-testid^="stBase"]:is([data-testid$="Button-primary"], [data-testid$="Button-secondary"]) {{
+            --button-fill: var(--surface);
+            --button-ink: var(--texte);
+            --button-border: var(--control-border);
+            --button-hover: var(--control-hover);
+            --button-active: var(--control-active);
+            background: var(--button-fill) !important;
+            border: 1px solid var(--button-border) !important;
             border-radius: 8px;
-            font-weight: 850;
+            color: var(--button-ink) !important;
+            font-weight: 750;
+            min-height: 2.6rem;
+            transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+        }}
+
+        [data-testid^="stBase"][data-testid$="Button-primary"],
+        [data-testid="stPopoverButton"],
+        [data-testid="stPopoverBody"] .stFormSubmitButton button {{
+            --button-fill: var(--control-accent);
+            --button-ink: var(--control-accent-ink);
+            --button-border: var(--control-accent);
+            --button-hover: var(--control-accent-hover);
+            --button-active: var(--control-accent-active);
+        }}
+
+        [data-testid^="stBase"]:is([data-testid$="Button-primary"], [data-testid$="Button-secondary"]) :is(p, span),
+        [data-testid="stPopoverButton"] :is(p, span) {{
+            color: inherit !important;
+        }}
+
+        [data-testid^="stBase"]:is([data-testid$="Button-primary"], [data-testid$="Button-secondary"]):not(:disabled, [aria-disabled="true"]):hover {{
+            background: var(--button-hover) !important;
+            border-color: var(--control-focus) !important;
+        }}
+
+        [data-testid^="stBase"]:is([data-testid$="Button-primary"], [data-testid$="Button-secondary"]):not(:disabled, [aria-disabled="true"]):active {{
+            background: var(--button-active) !important;
+        }}
+
+        [data-testid^="stBase"]:is([data-testid$="Button-primary"], [data-testid$="Button-secondary"]):is(:disabled, [aria-disabled="true"]) {{
+            background: var(--control-disabled) !important;
+            border-color: var(--ligne) !important;
+            color: var(--control-disabled-ink) !important;
+            opacity: 1;
+        }}
+
+        [data-testid^="stBase"]:is([data-testid$="Button-primary"], [data-testid$="Button-secondary"]):focus-visible,
+        :is([data-testid="stPopoverButton"], [data-testid="stSidebarCollapseButton"] button,
+            [data-testid="stSidebarCollapsedControl"] button, [data-testid="stTab"]):focus-visible,
+        section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:focus-visible) {{
+            outline: 2px solid var(--control-focus) !important;
+            outline-offset: 2px;
+        }}
+
+        @media (prefers-reduced-motion: reduce) {{
+            [data-testid^="stBase"]:is([data-testid$="Button-primary"], [data-testid$="Button-secondary"]) {{
+                transition: none;
+            }}
         }}
 
         section[data-testid="stSidebar"] [role="radiogroup"] {{
@@ -269,23 +333,24 @@ def _injecter_style() -> None:
         }}
 
         section[data-testid="stSidebar"] [role="radiogroup"] label {{
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
+            background: var(--surface);
+            border: 1px solid var(--control-border);
             border-radius: 8px;
             box-shadow: var(--shadow-sm);
+            color: var(--texte);
             min-height: 38px;
             padding: .36rem .5rem;
             transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
         }}
 
         section[data-testid="stSidebar"] [role="radiogroup"] label:hover {{
-            background: #F8FAFC;
-            border-color: #C8D8EA;
+            background: var(--control-hover);
+            border-color: var(--control-focus);
         }}
 
         section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {{
-            background: #EFF6FF;
-            border-color: #93C5FD;
+            background: var(--control-active);
+            border-color: var(--control-focus);
             box-shadow: 0 10px 24px rgba(37, 99, 235, .10);
         }}
 
@@ -306,9 +371,9 @@ def _injecter_style() -> None:
 
         .brand-panel__logo {{
             align-items: center;
-            background: var(--bleu);
+            background: var(--control-accent);
             border-radius: 8px;
-            color: #FFFFFF;
+            color: var(--control-accent-ink);
             display: flex;
             font-size: .82rem;
             font-weight: 950;
@@ -366,15 +431,15 @@ def _injecter_style() -> None:
         }}
 
         .sidebar-nav__item--active {{
-            background: #EFF6FF;
-            border-color: #BFDBFE;
+            background: var(--control-active);
+            border-color: var(--control-focus);
             color: var(--cyan);
         }}
 
         .sidebar-nav__icon {{
             align-items: center;
-            background: #EEF2F7;
-            border: 1px solid #DDE6F0;
+            background: var(--surface-subtle);
+            border: 1px solid var(--ligne);
             border-radius: 7px;
             color: var(--bleu);
             display: flex;
@@ -388,9 +453,9 @@ def _injecter_style() -> None:
         }}
 
         .sidebar-nav__item--active .sidebar-nav__icon {{
-            background: var(--cyan);
-            border-color: var(--cyan);
-            color: #FFFFFF;
+            background: var(--control-accent);
+            border-color: var(--control-accent);
+            color: var(--control-accent-ink);
         }}
 
         .sidebar-section-label {{
@@ -429,7 +494,7 @@ def _injecter_style() -> None:
         }}
 
         section[data-testid="stSidebar"] > div:first-child {{
-            background: #FFFFFF !important;
+            background: var(--surface) !important;
         }}
 
         .content-header {{
@@ -484,9 +549,9 @@ def _injecter_style() -> None:
         }}
 
         .content-header__pill--live {{
-            background: var(--bleu);
-            border-color: var(--bleu);
-            color: #FFFFFF;
+            background: var(--control-accent);
+            border-color: var(--control-accent);
+            color: var(--control-accent-ink);
         }}
 
         .command-panel {{
@@ -1268,7 +1333,7 @@ def _injecter_style() -> None:
         }}
 
         .chat-hint {{
-            color: #5E7087;
+            color: var(--muted);
             font-size: .8rem;
             line-height: 1.45;
             margin: .15rem 0 .8rem 0;
@@ -1278,8 +1343,8 @@ def _injecter_style() -> None:
 
         .chat-mini-header {{
             align-items: center;
-            background: linear-gradient(135deg, #F8FBFF 0%, #EEF7FF 100%);
-            border: 1px solid #D8E8F8;
+            background: var(--surface-subtle);
+            border: 1px solid var(--ligne);
             border-radius: 14px;
             display: flex;
             gap: .6rem;
@@ -1290,10 +1355,10 @@ def _injecter_style() -> None:
 
         .chat-mini-avatar {{
             align-items: center;
-            background: linear-gradient(135deg, #2D8CFF, #1757B8);
+            background: var(--control-accent);
             box-shadow: 0 10px 22px rgba(28, 126, 214, .24);
             border-radius: 999px;
-            color: #FFFFFF;
+            color: var(--control-accent-ink);
             display: flex;
             flex: 0 0 42px;
             font-size: .92rem;
@@ -1311,14 +1376,14 @@ def _injecter_style() -> None:
         }}
 
         .chat-mini-subtitle {{
-            color: #6C7F95;
+            color: var(--muted);
             font-size: .75rem;
             margin-top: .12rem;
         }}
 
         .chat-window {{
-            background: linear-gradient(180deg, #FFFFFF 0%, #F9FCFF 100%);
-            border: 1px solid #E2ECF5;
+            background: var(--surface);
+            border: 1px solid var(--ligne);
             border-radius: 14px;
             max-height: min(300px, 42vh);
             overflow-y: auto;
@@ -1334,13 +1399,13 @@ def _injecter_style() -> None:
         }}
 
         .chat-toolbar-note {{
-            color: #6B7F95;
+            color: var(--muted);
             font-size: .75rem;
             margin-top: .1rem;
         }}
 
         .chat-bubble {{
-            border: 1px solid #E3EBF3;
+            border: 1px solid var(--ligne);
             border-radius: 14px;
             box-shadow: 0 8px 18px rgba(23, 50, 77, .04);
             margin-bottom: .6rem;
@@ -1349,13 +1414,13 @@ def _injecter_style() -> None:
         }}
 
         .chat-bubble--assistant {{
-            background: linear-gradient(135deg, #F6FBFF 0%, #EEF7FF 100%);
-            border-left: 4px solid #56A3FF;
+            background: var(--surface-subtle);
+            border-left: 4px solid var(--cyan);
         }}
 
         .chat-bubble--user {{
-            background: #FFFFFF;
-            border-left: 4px solid #1D4E89;
+            background: var(--surface);
+            border-left: 4px solid var(--control-accent);
         }}
 
         .chat-bubble__role {{
@@ -1383,14 +1448,13 @@ def _injecter_style() -> None:
             z-index: 10000 !important;
         }}
 
-        div[data-testid="stPopover"] > button,
-        div[data-testid="stPopover"] > div > button {{
+        [data-testid="stPopoverButton"] {{
             align-items: center !important;
-            background: linear-gradient(135deg, #2D8CFF 0%, #1F67D8 100%) !important;
-            border: 3px solid rgba(255, 255, 255, .96) !important;
+            background: var(--button-fill) !important;
+            border: 3px solid var(--surface) !important;
             border-radius: 999px !important;
             box-shadow: 0 18px 38px rgba(31, 103, 216, .28) !important;
-            color: #FFFFFF !important;
+            color: var(--button-ink) !important;
             display: flex !important;
             font-size: 1.55rem !important;
             font-weight: 950 !important;
@@ -1402,16 +1466,14 @@ def _injecter_style() -> None:
             width: 74px !important;
         }}
 
-        div[data-testid="stPopover"] > button:hover,
-        div[data-testid="stPopover"] > div > button:hover {{
+        [data-testid="stPopoverButton"]:hover {{
+            background: var(--button-hover) !important;
             box-shadow: 0 24px 46px rgba(31, 103, 216, .34) !important;
-            transform: translateY(-2px);
         }}
 
-        div[data-testid="stPopover"] > button::after,
-        div[data-testid="stPopover"] > div > button::after {{
+        [data-testid="stPopoverButton"]::after {{
             background: var(--vert);
-            border: 2px solid #FFFFFF;
+            border: 2px solid var(--surface);
             border-radius: 999px;
             content: "";
             height: 12px;
@@ -1422,8 +1484,8 @@ def _injecter_style() -> None:
         }}
 
         div[data-testid="stPopoverBody"] {{
-            background: linear-gradient(180deg, #FFFFFF 0%, #F7FBFF 100%) !important;
-            border: 1px solid #DCE8F4 !important;
+            background: var(--surface) !important;
+            border: 1px solid var(--ligne) !important;
             border-radius: 18px !important;
             box-sizing: border-box !important;
             box-shadow: 0 24px 60px rgba(23, 50, 77, .14) !important;
@@ -1439,43 +1501,30 @@ def _injecter_style() -> None:
         }}
 
         div[data-testid="stPopoverBody"] .stButton button {{
-            background: #FFFFFF;
-            border: 1px solid #D9E7F4;
             border-radius: 12px;
-            color: var(--bleu);
             font-size: .8rem;
-            font-weight: 800;
-        }}
-
-        div[data-testid="stPopoverBody"] .stButton button:hover {{
-            background: #F4FAFF;
-            border-color: #BFD7EE;
-            color: var(--cyan);
         }}
 
         div[data-testid="stPopoverBody"] .stTextInput input {{
-            background: #FFFFFF !important;
-            border: 1px solid #D6E4F1 !important;
+            background: var(--surface-subtle) !important;
+            border: 1px solid var(--control-border) !important;
             border-radius: 12px !important;
+            color: var(--texte) !important;
         }}
 
         div[data-testid="stPopoverBody"] .stFormSubmitButton button {{
-            background: linear-gradient(135deg, #2D8CFF 0%, #1F67D8 100%) !important;
-            border: 0 !important;
             border-radius: 12px !important;
-            color: #FFFFFF !important;
-            font-weight: 900 !important;
         }}
 
         div[data-testid="stVerticalBlockBorderWrapper"] {{
-            background: #FFFFFF;
+            background: var(--surface);
             border-color: var(--ligne) !important;
             border-radius: 8px !important;
             box-shadow: var(--shadow-sm);
         }}
 
         div[data-testid="stVerticalBlockBorderWrapper"]:hover {{
-            border-color: #C8D8EA !important;
+            border-color: var(--control-border) !important;
         }}
 
         div[data-testid="stTabs"] button {{
@@ -1508,6 +1557,10 @@ def _injecter_style() -> None:
 
         .stAlert {{
             border-radius: 8px;
+        }}
+
+        [data-testid="stHeading"] :is(h1, h2, h3, h4) {{
+            color: var(--texte);
         }}
 
         div[data-testid="stAlert"] {{
@@ -1578,8 +1631,7 @@ def _injecter_style() -> None:
                 left: 16px !important;
                 right: auto !important;
             }}
-            div[data-testid="stPopover"] > button,
-            div[data-testid="stPopover"] > div > button {{
+            [data-testid="stPopoverButton"] {{
                 min-width: 70px !important;
             }}
             .chat-quick-actions {{
@@ -1598,6 +1650,7 @@ def _inject_theme(*, dark_mode: bool) -> None:
         """
         <style>
         :root {
+            color-scheme: dark;
             --bleu: #F8FAFC;
             --texte: #E5E7EB;
             --muted: #AAB6C5;
@@ -1605,21 +1658,22 @@ def _inject_theme(*, dark_mode: bool) -> None:
             --fond: #0F172A;
             --surface: #111827;
             --surface-subtle: #162033;
+            --cyan: #8FC6FF;
+            --control-border: #7186A3;
+            --control-hover: #223754;
+            --control-active: #2A4666;
+            --control-accent: #9CCBFF;
+            --control-accent-hover: #BFDDFF;
+            --control-accent-active: #7AB2F0;
+            --control-accent-ink: #0B2240;
+            --control-disabled: #1B293D;
+            --control-disabled-ink: #A5B6CA;
+            --control-focus: #9CCBFF;
         }
 
-        html,
-        body,
-        [data-testid="stAppViewContainer"],
-        [data-testid="stApp"] {
-            background: #0F172A !important;
-            color: #E5E7EB !important;
-        }
-
-        header[data-testid="stHeader"],
-        section[data-testid="stSidebar"],
         .brand-panel,
         .command-panel,
-        .content-header__pill,
+        .content-header__pill:not(.content-header__pill--live),
         .hero,
         .hero__decision,
         .ops-summary__item,
@@ -1627,16 +1681,16 @@ def _inject_theme(*, dark_mode: bool) -> None:
         .advisor-card,
         .detail-card,
         .priority-card {
-            background: #111827 !important;
-            border-color: #263447 !important;
+            background: var(--surface) !important;
+            border-color: var(--ligne) !important;
         }
 
         .filter-note,
         .sidebar-mini-status,
         .advisor-block,
         .empty-state {
-            background: #162033 !important;
-            border-color: #263447 !important;
+            background: var(--surface-subtle) !important;
+            border-color: var(--ligne) !important;
         }
         </style>
         """
