@@ -1441,10 +1441,11 @@ def _injecter_style() -> None:
         }}
 
         div[data-testid="stPopover"] {{
-            bottom: 24px !important;
+            bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
             left: auto !important;
             position: fixed !important;
-            right: 0px !important;
+            right: calc(24px + env(safe-area-inset-right, 0px)) !important;
+            width: max-content !important;
             z-index: 10000 !important;
         }}
 
@@ -1627,9 +1628,8 @@ def _injecter_style() -> None:
                 padding: .95rem .9rem;
             }}
             div[data-testid="stPopover"] {{
-                bottom: 18px !important;
-                left: 16px !important;
-                right: auto !important;
+                bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+                right: calc(16px + env(safe-area-inset-right, 0px)) !important;
             }}
             [data-testid="stPopoverButton"] {{
                 min-width: 70px !important;
