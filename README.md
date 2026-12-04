@@ -1,5 +1,11 @@
 # Observatoire du trafic - Rabat
 
+**Application hébergée :** [la démo Vercel](https://traffic-system-three.vercel.app)
+exécute le tableau de bord Streamlit dans un conteneur. Sans `DATABASE_URL`, elle
+utilise une base PostgreSQL temporaire. L’historique simulé couvre les 10 dernières
+minutes et disparaît au redémarrage de l’instance. Le `Dockerfile` à la racine
+permet à Vercel de reconstruire l’application à partir de la branche `main`.
+
 Plateforme Python de supervision du trafic urbain pour une démonstration institutionnelle autour du **Ministère du Transport et de la Logistique**.
 
 Le projet simule un flux de véhicules sur plusieurs corridors de Rabat, stocke les événements dans PostgreSQL, calcule des indicateurs de congestion, puis affiche un tableau de bord Streamlit avec carte, graphiques, recommandations opérationnelles et aide à la navigation.

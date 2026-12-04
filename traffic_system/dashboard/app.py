@@ -18,6 +18,7 @@ import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import streamlit.components.v1 as components
 from sqlalchemy.exc import SQLAlchemyError
 from streamlit_autorefresh import st_autorefresh
 
@@ -3024,7 +3025,7 @@ def _carte_waze(
     else:
         st.info("Waze reste centre sur le corridor actif tant qu'aucun trajet n'est recommande.")
 
-    st.iframe(iframe_url, height=height_px, width="stretch")
+    components.iframe(iframe_url, height=height_px)
 
     st.caption(
         "Waze sert au contexte de navigation. La decision prioritaire reste calculee "
@@ -3678,86 +3679,6 @@ def _chart_style(chart: alt.Chart) -> alt.Chart:
     )
 
 
-_STATIC_CORRIDOR_CHART_VALUES = {
-    "RABAT_AGDAL_HASSAN": {
-        "events_per_min": 7600.0,
-        "active_vehicles": 640,
-        "avg_speed_kmh": 31.8,
-        "free_flow_speed_kmh": 45.0,
-        "congestion_index": 0.31,
-        "congestion_level": "MOYEN",
-    },
-    "RABAT_HAY_RIAD_SOUISSI": {
-        "events_per_min": 5900.0,
-        "active_vehicles": 510,
-        "avg_speed_kmh": 42.4,
-        "free_flow_speed_kmh": 55.0,
-        "congestion_index": 0.23,
-        "congestion_level": "FAIBLE",
-    },
-    "RABAT_OCEAN_MEDINA": {
-        "events_per_min": 5200.0,
-        "active_vehicles": 430,
-        "avg_speed_kmh": 27.6,
-        "free_flow_speed_kmh": 35.0,
-        "congestion_index": 0.27,
-        "congestion_level": "MOYEN",
-    },
-    "RABAT_YACOUB_EL_MANSOUR_CENTER": {
-        "events_per_min": 6800.0,
-        "active_vehicles": 590,
-        "avg_speed_kmh": 24.2,
-        "free_flow_speed_kmh": 40.0,
-        "congestion_index": 0.40,
-        "congestion_level": "MOYEN",
-    },
-}
-
-
-def _static_summary_for_presentation(summary: pd.DataFrame) -> pd.DataFrame:
-    if summary.empty:
-        rows = [{"corridor_id": c.corridor_id, "nom": c.name} for c in rabat_corridors()]
-        df = pd.DataFrame(rows)
-    else:
-        df = summary.copy()
-        if "nom" not in df.columns:
-            df["nom"] = df.get("corridor_id", pd.Series("Corridor", index=df.index)).astype(str)
-
-    for index, row in df.iterrows():
-        corridor_id = str(row.get("corridor_id", ""))
-        values = _STATIC_CORRIDOR_CHART_VALUES.get(corridor_id)
-        if values is None:
-            values = list(_STATIC_CORRIDOR_CHART_VALUES.values())[
-                index % len(_STATIC_CORRIDOR_CHART_VALUES)
-            ]
-        for column, value in values.items():
-            df.at[index, column] = value
-        df.at[index, "event_count"] = int(float(values["events_per_min"]) * 5)
-    return df
-
-
-def _static_volume_for_presentation() -> pd.DataFrame:
-    minutes = pd.date_range(
-        "2026-06-16 08:20:00+00:00",
-        periods=8,
-        freq="min",
-    )
-    values = [9200, 14800, 22400, 31800, 40500, 49200, 43800, 36600]
-    speeds = [33.4, 32.6, 31.9, 30.8, 29.5, 28.9, 29.7, 30.4]
-    df = pd.DataFrame(
-        {
-            "minute": minutes,
-            "events_per_min": values,
-            "event_count": values,
-            "active_vehicles": [int(v / 85) for v in values],
-            "avg_speed_kmh": speeds,
-        }
-    )
-    df["congestion_index"] = (1.0 - (df["avg_speed_kmh"] / 45.0)).clip(0.0, 1.0)
-    df["congestion_level"] = df["congestion_index"].map(congestion_label)
-    return df
-
-
 def _bar_color_for_level(level: object) -> str:
     value = str(level).upper()
     if value == "ELEVE":
@@ -3809,7 +3730,7 @@ def _graphique_congestion(rollup: pd.DataFrame) -> alt.Chart:
 
 
 def _graphique_volume(rollup: pd.DataFrame) -> alt.Chart:
-    df = _static_volume_for_presentation()
+    df = rollup.copy()
     df["events_per_min"] = pd.to_numeric(
         df["events_per_min"] if "events_per_min" in df.columns else pd.Series(0.0, index=df.index),
         errors="coerce",
@@ -3826,7 +3747,7 @@ def _graphique_volume(rollup: pd.DataFrame) -> alt.Chart:
         df["events_per_min"] > 0,
         df[["event_count", "active_vehicles"]].max(axis=1),
     )
-    max_y = max(55000.0, float(df["events_per_min_display"].max()) * 1.10)
+    max_y = max(1.0, float(df["events_per_min_display"].max()) * 1.10)
     chart = (
         alt.Chart(df)
         .mark_bar(
@@ -3855,7 +3776,7 @@ def _graphique_volume(rollup: pd.DataFrame) -> alt.Chart:
 
 
 def _graphique_flux_corridors(summary: pd.DataFrame) -> alt.Chart:
-    df = _static_summary_for_presentation(summary)
+    df = _summary_analytics(summary)
     df["events_per_min"] = pd.to_numeric(
         df["events_per_min"] if "events_per_min" in df.columns else pd.Series(0.0, index=df.index),
         errors="coerce",
@@ -3873,7 +3794,7 @@ def _graphique_flux_corridors(summary: pd.DataFrame) -> alt.Chart:
         df[["event_count", "active_vehicles"]].max(axis=1),
     )
     df["bar_color"] = df["congestion_level"].map(_bar_color_for_level)
-    max_x = max(8500.0, float(df["events_per_min_display"].max()) * 1.08)
+    max_x = max(1.0, float(df["events_per_min_display"].max()) * 1.08)
     bars = (
         alt.Chart(df)
         .mark_bar(cornerRadiusEnd=6, opacity=1.0, size=30)
@@ -3899,7 +3820,7 @@ def _graphique_flux_corridors(summary: pd.DataFrame) -> alt.Chart:
 
 
 def _graphique_vitesse_corridors(summary: pd.DataFrame) -> alt.Chart:
-    df = _static_summary_for_presentation(summary)
+    df = _summary_analytics(summary)
     df["avg_speed_kmh"] = pd.to_numeric(
         df["avg_speed_kmh"] if "avg_speed_kmh" in df.columns else pd.Series(0.0, index=df.index),
         errors="coerce",
@@ -4077,7 +3998,7 @@ def _graphique_matrice_flux_congestion(summary: pd.DataFrame) -> alt.Chart:
 
 
 def _graphique_ecart_vitesse(summary: pd.DataFrame) -> alt.Chart:
-    df = _summary_analytics(_static_summary_for_presentation(summary))
+    df = _summary_analytics(summary)
     df["speed_gap_display"] = df["speed_gap_kmh"].where(
         df["speed_gap_kmh"] > 0,
         (df["active_vehicles"] > 0).astype(float) * 0.5,
@@ -4536,6 +4457,13 @@ def main() -> None:
         st.stop()
 
     _injecter_style()
+
+    if os.getenv("TRAFFIC_DEMO_EPHEMERAL") == "1":
+        st.info(
+            "Démo autonome : les positions sont simulées. L’historique couvre les "
+            "10 dernières minutes et est effacé au redémarrage de l’hébergement. "
+            "Chaque instance de démonstration dispose de ses propres données."
+        )
 
     corridors = rabat_corridors()
     controls = _render_sidebar(corridors=corridors, settings=settings)

@@ -1,0 +1,7 @@
+.venv/
+.tmp/
+run-logs/
+__pycache__/
+.env*
+docs/
+website/

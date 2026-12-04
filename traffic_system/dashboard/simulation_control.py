@@ -16,7 +16,7 @@ from traffic_system.database.db import get_engine
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RUN_DIR = PROJECT_ROOT / "run-logs"
+RUN_DIR = Path(os.environ.get("TRAFFIC_RUN_DIR", str(PROJECT_ROOT / "run-logs")))
 PID_FILE = RUN_DIR / "traffic-simulator.pid"
 LOG_FILE = RUN_DIR / "traffic-simulator.log"
 
@@ -77,6 +77,19 @@ def _pid_running(pid: int) -> bool:
         except Exception:
             return False
     try:
+        # A terminated child can remain a zombie until Streamlit reaps it.
+        # kill(pid, 0) alone incorrectly reports that child as still running.
+        try:
+            waited_pid, _ = os.waitpid(pid, os.WNOHANG)
+            if waited_pid == pid:
+                return False
+        except ChildProcessError:
+            pass
+        stat_file = Path(f"/proc/{pid}/stat")
+        if stat_file.exists():
+            state = stat_file.read_text().rsplit(")", 1)[1].strip().split()[0]
+            if state == "Z":
+                return False
         os.kill(pid, 0)
     except OSError:
         return False
