@@ -51,6 +51,7 @@ from traffic_system.processing.routes import (
 )
 from traffic_system.simulator.rabat_corridors import Corridor, rabat_corridors
 
+_MOURCHID_LOGO = _ROOT / "traffic_system" / "assets" / "mourchid_logo.png"
 _CORRIDOR_ALL = "__ALL__"
 _FENETRES_TEMPS = {"15 min": 15, "1 h": 60, "6 h": 360, "24 h": 1440}
 _VILLES_DISPONIBLES = ("Rabat", "Casablanca", "Marrakech", "Tanger", "Fes")
@@ -354,41 +355,22 @@ def _injecter_style() -> None:
             box-shadow: 0 10px 24px rgba(37, 99, 235, .10);
         }}
 
-        .brand-panel {{
-            background: #FFFFFF;
+        .st-key-mourchid-brand {{
+            background: var(--surface);
             border: 1px solid var(--ligne);
             border-radius: 8px;
             box-shadow: var(--shadow-md);
-            padding: 1rem;
-            margin-bottom: 1rem;
+            padding: .72rem;
         }}
 
-        .brand-panel__row {{
-            align-items: center;
-            display: flex;
-            gap: .72rem;
-        }}
-
-        .brand-panel__logo {{
-            align-items: center;
-            background: var(--control-accent);
-            border-radius: 8px;
-            color: var(--control-accent-ink);
-            display: flex;
-            font-size: .82rem;
-            font-weight: 950;
-            height: 38px;
-            justify-content: center;
-            letter-spacing: .02em;
-            width: 38px;
-        }}
-
-        .brand-panel__sigle {{
-            color: var(--cyan);
-            font-size: .78rem;
-            font-weight: 900;
-            letter-spacing: .08em;
-            text-transform: uppercase;
+        .st-key-mourchid-brand [data-testid="stImage"] img {{
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 3.1;
+            object-fit: cover;
+            border-radius: 6px;
+            background: #FAFBFC;
         }}
 
         .brand-panel__nom {{
@@ -1671,7 +1653,6 @@ def _inject_theme(*, dark_mode: bool) -> None:
             --control-focus: #9CCBFF;
         }
 
-        .brand-panel,
         .command-panel,
         .content-header__pill:not(.content-header__pill--live),
         .hero,
@@ -1952,20 +1933,14 @@ def _render_sidebar(
     cities = tuple(dict.fromkeys([str(settings.city), *_VILLES_DISPONIBLES]))
 
     with st.sidebar:
-        _html(
-            f"""
-            <div class="brand-panel">
-                <div class="brand-panel__row">
-                    <div class="brand-panel__logo">MRD</div>
-                    <div>
-                        <div class="brand-panel__sigle">MOURCHID</div>
-                        <div class="brand-panel__nom">Traffic Command</div>
-                    </div>
-                </div>
+        with st.container(key="mourchid-brand", gap="small"):
+            st.image(_MOURCHID_LOGO, width="stretch")
+            _html(
+                """
+                <div class="brand-panel__nom" aria-label="MOURCHID Traffic Command">Traffic Command</div>
                 <div class="brand-panel__service">Supervision, itinéraires et aide à la décision</div>
-            </div>
-            """
-        )
+                """
+            )
         st.header("Navigation")
         active_section = st.radio(
             "Section active",
